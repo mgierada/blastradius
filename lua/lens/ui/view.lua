@@ -5,6 +5,7 @@ local files = require("lens.ui.files")
 local git = require("lens.git")
 local info = require("lens.render.info")
 local model_mod = require("lens.model")
+local overview = require("lens.render.overview")
 local panel = require("lens.render.panel")
 local stack = require("lens.render.stack")
 
@@ -27,6 +28,9 @@ local group = api.nvim_create_augroup("lens", { clear = true })
 ---@field bufs table<string, integer>
 ---@field wins table<string, integer>
 ---@field items table<string, table<integer, table>>
+---@field mode "overview"|"cluster"|"symbol" what the main (stack) window shows
+---@field focus integer|nil symbol shown in "symbol" mode
+---@field flow_lines table<integer, integer> overview line of each flow
 ---@field current integer cluster shown in the stack view
 ---@field expanded_clusters table<integer, boolean>
 ---@field expanded_symbols table<string, boolean> keyed by stable symbol key
@@ -168,7 +172,12 @@ end
 
 function M.render_panel()
   local s = assert(M.session)
-  local state = { current = s.current, expanded = s.expanded_clusters, viewed = ids_from_keys(s, s.viewed) }
+  local state = {
+    mode = s.mode,
+    current = s.current,
+    expanded = s.expanded_clusters,
+    viewed = ids_from_keys(s, s.viewed),
+  }
   apply(s, "panel", panel.render(s.model, state, config.options.icons))
 end
 
@@ -178,7 +187,48 @@ function M.render_stack()
   local read_file = function(path)
     return read_head_file(s, path)
   end
-  apply(s, "stack", stack.render(s.model, s.current, state, config.options.icons, read_file))
+  if s.mode == "overview" then
+    local built, flow_lines = overview.render(s.model)
+    s.flow_lines = flow_lines
+    apply(s, "stack", built)
+    return
+  end
+  local group = s.current
+  if s.mode == "symbol" and s.focus then
+    local symbol = s.model:symbol(s.focus)
+    group = { title = s.model:symbol_name(s.focus), subtitle = symbol.path, symbols = { s.focus }, commits = {} }
+    state.all_hunks = true
+  end
+  apply(s, "stack", stack.render(s.model, group, state, config.options.icons, read_file))
+end
+
+---Show the overview (attention, interface, flows, side changes, tests), optionally at a flow.
+---@param flow integer|nil
+function M.show_overview(flow)
+  local s = assert(M.session)
+  s.mode = "overview"
+  M.render_stack()
+  M.render_panel()
+  local line = flow and s.flow_lines[flow] or 1
+  api.nvim_win_set_cursor(s.wins.stack, { line, 0 })
+  if flow then
+    api.nvim_win_call(s.wins.stack, function()
+      vim.cmd("normal! zt")
+    end)
+  end
+  M.render_info(nil)
+end
+
+---Show one changed symbol: its summary, relations and every hunk touching it.
+---@param id integer
+function M.show_symbol(id)
+  local s = assert(M.session)
+  s.mode = "symbol"
+  s.focus = id
+  M.render_stack()
+  M.render_panel()
+  api.nvim_win_set_cursor(s.wins.stack, { 1, 0 })
+  M.render_info(id)
 end
 
 ---@param id integer|nil
@@ -245,6 +295,7 @@ function M.show_cluster(id, symbol)
     M.render_panel()
     return
   end
+  s.mode = "cluster"
   s.current = math.max(0, math.min(id, count - 1))
   s.expanded_clusters[s.current] = true
   M.render_stack()
@@ -434,7 +485,18 @@ function M.select()
   if not item then
     return
   end
-  if item.kind == "cluster" and window == "panel" then
+  if item.kind == "overview" then
+    M.show_overview()
+  elseif item.kind == "flow" then
+    M.show_overview(item.flow)
+  elseif vim.tbl_contains({ "finding", "interface", "flow_node" }, item.kind) or (item.kind == "symbol" and s.mode == "overview") then
+    if item.symbol then
+      M.show_symbol(item.symbol)
+      api.nvim_set_current_win(s.wins.stack)
+    else
+      M.open_file()
+    end
+  elseif item.kind == "cluster" and window == "panel" then
     if s.current == item.cluster then
       s.expanded_clusters[item.cluster] = not s.expanded_clusters[item.cluster] or nil
       M.render_panel()
@@ -470,7 +532,12 @@ function M.replace(report, json)
   s.ctx = M.context(report, s.ctx.repo, s.ctx.range)
   s.expanded_clusters = {}
   s.file_cache = {}
-  M.show_cluster(s.current)
+  -- Symbol ids change between runs: a focused symbol falls back to the overview.
+  if s.mode == "cluster" then
+    M.show_cluster(s.current)
+  else
+    M.show_overview()
+  end
 end
 
 function M.close()
@@ -510,6 +577,7 @@ function M.set_keymaps(buf, window)
     { keys.refresh, function() require("lens").refresh() end, "Refresh analysis" },
     { keys.close, M.close, "Close lens" },
     { keys.graph, M.open_graph, "Open graph in browser" },
+    { keys.back, function() M.show_overview() end, "Back to overview" },
   }
   for _, action in ipairs(actions) do
     if action[1] and action[1] ~= "" then
@@ -558,6 +626,9 @@ function M.open(report, ctx, json)
     wins = {},
     items = {},
     current = 0,
+    mode = "overview",
+    focus = nil,
+    flow_lines = {},
     expanded_clusters = {},
     expanded_symbols = {},
     viewed = {},
@@ -571,8 +642,8 @@ function M.open(report, ctx, json)
     M.set_keymaps(buf, name)
   end
   set_autocmds(s)
-  M.show_cluster(0)
-  api.nvim_set_current_win(s.wins.panel)
+  M.show_overview()
+  api.nvim_set_current_win(s.wins.stack)
 end
 
 return M

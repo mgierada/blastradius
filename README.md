@@ -2,14 +2,21 @@
 
 Structure-aware branch comparison for code review.
 
-`lens` compares two branches and groups the diff into **logical changes** (clusters) instead of a
-flat list of files. Changed symbols (functions, classes, methods, module-level variables) are
-linked through the references between them, so a cluster shows a definition together with the
-changed code that uses it and the tests that exercise it. For every cluster it also reports:
+`lens` compares two branches and explains the change the way a reviewer reads it, instead of as a
+flat list of files:
 
-- **impact**: unchanged code that references the changed symbols,
-- **dangling references**: code still using a deleted or moved symbol under its old name,
-- **why**: the commits that introduced each hunk (via `git blame`).
+1. **Needs attention** – concrete problems: calls that no longer match a changed signature, names
+   this branch removes or renames that are still imported or used, added `TODO`/debugger lines.
+2. **Interface changes** – what users of the code see: CLI commands and options, HTTP routes,
+   settings (environment variables), make targets, infrastructure files, dependencies, public API.
+3. **Flows** – how entry points (commands, routes, runnable scripts) reach the changed code,
+   including the unchanged code in between, with each definition labelled new / modified /
+   names-only / docs-only / formatting-only and its signature changes.
+4. **Side changes** and **tests** – everything not on a flow (data, lock files, unrelated edits).
+
+Every changed definition also gets a summary (signature, calls added/removed, raise/except),
+its unchanged referrers (impact) and the commits behind it. Clusters (groups of connected
+changes) remain available as a secondary view.
 
 Currently supported language: **Python**. The analysis core is language-agnostic; see
 [Adding a language](#adding-a-language).
@@ -64,36 +71,49 @@ lens analyze main..origin/feature # remote branches
 ### Output formats
 
 ```sh
-lens analyze main..feature                     # human-readable text with diffs
-lens analyze main..feature --no-diff           # text, clusters and symbols only
+lens analyze main..feature                     # overview: attention, interface, flows, side changes, tests
+lens analyze main..feature --clusters          # overview, then clusters with their diffs
 lens analyze main..feature --format json       # compact JSON (for tools / editor plugins)
 lens analyze main..feature --format json --pretty
 lens analyze main..feature --format html > graph.html   # interactive graph, open in a browser
 ```
 
-Example text output:
+Example text output (abridged):
 
 ```
-lens main..feature (merge-base 4261a26b)
-16 files, +485 -69, 36 hunks, 45 symbols, 23 clusters, 1380 files indexed
+━━ NEEDS ATTENTION ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ✗ tests/test_logo_identification.py:24  imports `load_gallery`, which this branch removes (renamed to `load_gallery_from_npy_file`?)
+ ✗ tests/test_logo_identification.py:181  `test_identify_brands` calls `identify_brands(…)`: unexpected keyword argument 'config'
+ ⚑ predictions_analysis/logo_identification.py:123  # TODO: Do I need the gallery_searcher here as a param?
 
-== [1] fetch (+2) ==
-  commit 1a2b3c4d Add retry to fetch
-  commit 5e6f7a8b Test retry
-  ~ pkg/http.py:1 fetch [Function]
-  ~ pkg/api.py:5 Client.load [Method] -> fetch
-  + tests/test_http.py:4 test_fetch [Function] -> fetch
-  impact: 1 unchanged referrer(s)
-    pkg/cli.py:5 main -> fetch
+━━ INTERFACE CHANGES ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ CLI   + ingest  <audit_dir> --min-side-px --exclude-suspects
+ CLI   ~ run-predictions-highfive-urls  +--use-db
+ ENV   + EMBEDDINGS_DB_URL  default "postgresql://embeddings:embeddings@localhost:5433/embeddings"
+ MAKE  + db-up  start the local embedding gallery database and wait until it accepts connections
+ INFRA + docker-compose.embeddings.yaml  image pgvector/pgvector:0.8.7-pg19-trixie
+ DEPS  + psycopg  ==3.3.9 (group embeddings)
+ API   - load_gallery
+
+━━ FLOWS (◦ = unchanged code shown as context) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 2 highfive_models/predictions_analysis/main.py  (21 changes)
+   [mod] CLI run-predictions-highfive-urls  main.py:113  {+use_db: UseDbOption = False}
+     [mod] run_prediction_analysis  analysis.py:71  {docs only}
+       [mod] _identify_brands  rfdetr_predict_and_plot.py:202  {names only}
+         [mod] identify_brands  logo_identification.py:110  {+identification_config · +gallery_searcher · -config}
+           [new] open_gallery_searcher  logo_identification.py:144
+             [new] load_gallery_from_npy_file  logo_identification.py:199
+             [new] open_pg_gallery  pg_gallery.py:110
+   also reached from: CLI logo-audit (highfive_models/data_processing/fiftyone/main.py)
+
+━━ SIDE CHANGES (not on any flow) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ uv.lock
 ```
 
-Symbol markers: `+` added, `-` deleted, `~` modified, `>` moved. `-> x` lists changed symbols this
-one references; a trailing `?` marks a low-confidence (name-only) match and `✗` a call that no
-longer matches the new signature. Indented lines summarise the change: `signature:` changes,
-`calls:`/`uses:` references added (`+`) or removed (`-`), `flow:` raise/except/yield changes.
-
-Within a cluster, symbols are ordered for review: dependencies before the code that uses them,
-tests last. Clusters are ordered largest first.
+`[new]`/`[mod]`/`[moved]` mark changed definitions, `◦` unchanged code connecting them, `↑ above`
+a definition already expanded earlier in the flow, `⚙ mentions` a changed config/data file the
+code names. With `--clusters`, symbol markers are `+` added, `-` deleted, `~` modified, `>` moved;
+`?` marks a name-only match and `✗` a call that no longer matches the new signature.
 
 ### Options
 
@@ -109,7 +129,8 @@ tests last. Clusters are ordered largest first.
 | `--max-file-size BYTES` | `1000000` | Skip larger files when indexing. |
 | `--no-cache` | off | Don't read or write the index cache. |
 | `--no-blame` | off | Skip per-hunk blame; noticeably faster on very large diffs. |
-| `--no-diff` | off | Text output without hunk contents. |
+| `--no-diff` | off | With `--clusters`: omit hunk contents. |
+| `--clusters` | off | Text output: also list clusters with their diffs. |
 
 ## Neovim plugin
 
@@ -141,26 +162,26 @@ The plugin uses, in order: `opts.cmd`, the checkout's `target/release/lens`, the
 ### Layout
 
 ```
-┌ panel ───────────────┬ stack ─────────────────────────────────────┐
-│ ▾ [1] fetch (+2)     │ [1/12] fetch (+2)                          │
-│     ~ fetch  http.py │   1a2b3c4d Add retry to fetch              │
-│     ~ Client.load    │                                            │
-│     + test_fetch     │ ~ fetch  function modified  pkg/http.py:1  │
-│ ▸ [2] lonely         │     ← used by Client.load, test_fetch      │
-│                      │ @@ -1,2 +1,2 @@                            │
-│ Not analysed (1)     │ -def fetch(url):                           │
-│     README.md        │ +def fetch(url, retries=3):                │
-│                      ├ info ──────────────────────────────────────┤
-│                      │ unchanged referrers (1): pkg/cli.py:5 main │
-└──────────────────────┴────────────────────────────────────────────┘
+┌ panel ───────────────────┬ main ──────────────────────────────────────────────┐
+│ ◆ Overview               │ ━━ NEEDS ATTENTION                                 │
+│    1 embeddings/main.py  │  ✗ tests/test_x.py:24  imports `load_gallery` …    │
+│    2 predictions…/main.py│ ━━ INTERFACE CHANGES                               │
+│                          │  CLI   ~ run-predictions  +--use-db                │
+│ Clusters                 │ ━━ FLOWS                                           │
+│ ▸ [1] feat: move …       │  [mod] CLI run-predictions  main.py:113            │
+│ ▸ [2] tests/config/ …    │    [mod] identify_brands  {+identification_config} │
+│                          ├ info ──────────────────────────────────────────────┤
+│                          │ identify_brands  function modified …               │
+└──────────────────────────┴────────────────────────────────────────────────────┘
 ```
 
-- **panel** – clusters (largest first) and their symbols in review order; files lens could not
-  analyse at the bottom.
-- **stack** – every hunk of the current cluster, grouped under the symbol it belongs to, with
-  relations (`→ uses`, `← used by`, impact) and commits (end-of-line SHAs on hunk headers).
-- **info** – details of the symbol under the cursor: relations, unchanged referrers (jump with
-  `<CR>`), commits.
+- **panel** – the overview and its flows, then clusters (groups of connected changes) as a
+  secondary view.
+- **main** – the overview by default. `<CR>` on a finding, interface change or flow node opens
+  that definition: its summary, relations and every hunk touching it. `<BS>` returns to the
+  overview. Opening a cluster from the panel shows all its hunks grouped by symbol.
+- **info** – details of the definition under the cursor: relations, unchanged referrers with call
+  checks (jump with `<CR>`), commits.
 
 Files open at the reviewed head revision: the real file when that revision is checked out (so LSP
 works), otherwise a read-only `lens://<sha>/<path>` buffer.
@@ -182,6 +203,7 @@ works), otherwise a read-only `lens://<sha>/<path>` buffer.
 | `<Tab>` | Cycle focus panel → stack → info |
 | `R` | Refresh |
 | `gG` | Open the interactive graph of all clusters in the browser, focused on the current one |
+| `<BS>` | Back to the overview |
 | `q` | Close |
 
 ### Configuration
@@ -202,7 +224,7 @@ require("lens").setup({
               next_hunk = "]h", prev_hunk = "[h", next_symbol = "]s", prev_symbol = "[s",
               open_diff = "gd", open_file = "gf", hover = "K", expand = "e",
               toggle_info = "i", toggle_viewed = "x", focus = "<Tab>",
-              refresh = "R", close = "q", graph = "gG" }, -- set a key to "" to disable it
+              refresh = "R", close = "q", graph = "gG", back = "<BS>" }, -- set a key to "" to disable it
 })
 ```
 
@@ -257,7 +279,19 @@ to standard groups and can be overridden; see `lua/lens/highlights.lua`.
    decorator that may rewrite the signature, or a callee matched by name only). Broken calls are
    listed first and never truncated. Parameters shadow module-level names, so injected values such
    as pytest fixtures are not mistaken for the functions of the same name.
-9. **Why** – commits in the range, per file and per hunk (blame on added lines).
+9. **Classify cosmetic edits** – modified definitions whose own tokens differ only in whitespace
+   (`formatting`), comments/docstrings (`docs`) or identifier names (`names`) are labelled so.
+10. **Find what needs attention** – broken calls (above), imports and uses of names this branch
+    removes or moves (with a "renamed to" hint), added `TODO`/`FIXME`/`HACK` and debugger lines.
+11. **List interface changes** – typer/click commands and their options, routes, `BaseSettings`
+    fields as environment variables, make targets, compose/SQL/Dockerfile/CI files,
+    dependencies (`pyproject.toml`, requirements), public API (removed names, signature changes,
+    new fields of existing classes, changed constants).
+12. **Trace flows** – a call graph of the whole head revision (unchanged code included) is
+    searched backwards from the changes; entry points (commands, routes, runnable scripts, else
+    top-most callers) that together reach the most changes are kept, one flow per entry file.
+    Constants, types and imports used by flow code count as covered; the rest are side changes.
+13. **Why** – commits in the range, per file and per hunk (blame on added lines).
 
 ### Cache
 
@@ -278,9 +312,13 @@ the top-level arrays.
 | `commits` | Commits in `merge_base..head`, oldest first (`sha`, `summary`, `body`). |
 | `files` | Changed files: `path`, `old_path`, `status`, `language`, `hunks`, `commits`, `parse_errors`. |
 | `hunks` | Hunks with per-line `kind`/`old_line`/`new_line`/`text`, touched `symbols`, `commits`. |
-| `symbols` | Changed symbols: `path`, `qualname`, `kind`, `change`, `moved_from`, `base`/`head` line ranges, `is_test`, `ref_count`, `hub`, head `signature` text, `summary` (`signature` changes with `kind`/`text`, `calls_added/removed`, `uses_added/removed`, `flow_added/removed`), `broken_calls`. |
+| `symbols` | Changed symbols: `path`, `qualname`, `kind`, `change`, `moved_from`, `base`/`head` line ranges, `is_test`, `ref_count`, `hub`, `nature` (`formatting`/`docs`/`names` for cosmetic modifications), head `signature` text, `summary` (`signature` changes with `kind`/`text`, `calls_added/removed`, `uses_added/removed`, `flow_added/removed`), `broken_calls`. |
 | `edges` | `from` is linked to `to` (both changed symbols), with `kind` (`call`/`reference`/`mention`/`shared`), `via` (matched name or token for text links), `confidence`, `hub` and `call_check` (`{status: ok|broken|unknown, reason}`, set when `to`'s signature changed). |
 | `clusters` | `title`, `subtitle`, ordered `symbols`, `hunks`, `commits`, `impact` (with `dangling` flag and `call_check`; broken first), `impact_total`. |
+| `attention` | Findings: `kind` (`broken_call`/`dangling_import`/`dangling_reference`/`marker`), `severity` (`error`/`warning`/`note`), `path`, `line`, `message`, `symbol`. |
+| `interface` | User-facing changes: `kind` (`command`/`route`/`setting`/`make_target`/`infra`/`dependency`/`api`), `delta` (`added`/`changed`/`removed`), `name`, `detail`, `path`, `line`, `symbol`. |
+| `flows` | `title` (entry file), `entries` (call trees of `label`, `path`, `line`, `status` new/modified/moved/unchanged, `symbol`, `note`, `mentions`, `repeated`, `children`), `also` (other entries), `changes`. |
+| `side_changes` | Symbol ids of changes on no flow (tests excluded). |
 | `unclustered_files` | Changed files not represented by any change node (rare: e.g. a file whose only change cannot be attributed). Unsupported files appear as `file`-kind symbols. |
 
 ## Limitations

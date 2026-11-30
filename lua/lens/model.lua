@@ -114,6 +114,19 @@ function Model:symbol_name(id)
   return symbol.qualname
 end
 
+---Every hunk touching a symbol (not only those it owns within its cluster).
+---@param id integer
+---@return integer[]
+function Model:symbol_hunks(id)
+  local ids = {}
+  for _, hunk in ipairs(self.report.hunks) do
+    if vim.tbl_contains(hunk.symbols, id) then
+      table.insert(ids, hunk.id)
+    end
+  end
+  return ids
+end
+
 ---First head-side (or base-side) line of a symbol.
 ---@param id integer
 ---@return integer

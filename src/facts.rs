@@ -7,7 +7,9 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::lang::{CallArgs, Import, RawFacts, RawSymbol, Signature, SymbolKind};
+use crate::lang::{
+    CallArgs, Import, RawFacts, RawSymbol, RawToken, Signature, SymbolKind, TokenClass,
+};
 
 /// A definition with resolved nesting.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -24,10 +26,24 @@ pub struct Symbol {
     pub own_hash: u64,
     /// Indentation-insensitive hash of the full text; equal across moves.
     pub move_hash: u64,
+    /// Hashes of the symbol's own tokens, see [`TokenHashes`].
+    #[serde(default)]
+    pub tokens: TokenHashes,
     pub signature: Option<Signature>,
     /// Control-flow markers in the symbol's own body (not nested definitions).
     #[serde(default)]
     pub markers: Vec<String>,
+}
+
+/// Whitespace-insensitive hashes of a symbol's own tokens (nested definitions excluded).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TokenHashes {
+    /// Every token: equal when only whitespace and layout changed.
+    pub all: u64,
+    /// Without comments and docstrings: equal when only documentation changed.
+    pub code: u64,
+    /// Like `code` with every name replaced by a placeholder: equal when only names changed.
+    pub shape: u64,
 }
 
 /// A reference with its innermost enclosing symbol.
@@ -47,6 +63,9 @@ pub struct Facts {
     pub refs: Vec<Ref>,
     pub imports: Vec<Import>,
     pub has_errors: bool,
+    /// The file runs as a program; its module-level code is an entry point.
+    #[serde(default)]
+    pub runnable: bool,
 }
 
 impl Facts {
@@ -89,6 +108,17 @@ pub fn normalize(raw: RawFacts, source: &[u8]) -> Facts {
     raw_symbols.dedup_by_key(|s| (s.start_byte, s.end_byte));
     let parents: Vec<Option<usize>> = compute_parents(&raw_symbols);
     let mut symbols: Vec<Symbol> = build_symbols(&raw_symbols, &parents, source);
+    let mut tokens: Vec<RawToken> = raw.tokens;
+    tokens.sort_by_key(|t| t.start);
+    for (i, symbol) in raw_symbols.iter().enumerate() {
+        let children = raw_symbols
+            .iter()
+            .zip(&parents)
+            .filter(|(_, p)| **p == Some(i));
+        let child_ranges: Vec<(usize, usize)> =
+            children.map(|(c, _)| (c.start_byte, c.end_byte)).collect();
+        symbols[i].tokens = token_hashes(&tokens, source, symbol, &child_ranges);
+    }
     for marker in raw.markers {
         if let Some(i) = enclosing_symbol(&raw_symbols, &parents, marker.byte) {
             symbols[i].markers.push(marker.text);
@@ -110,6 +140,46 @@ pub fn normalize(raw: RawFacts, source: &[u8]) -> Facts {
         refs,
         imports: raw.imports,
         has_errors: raw.has_errors,
+        runnable: raw.runnable,
+    }
+}
+
+/// Hashes over the tokens inside `symbol` but outside its nested definitions.
+fn token_hashes(
+    tokens: &[RawToken],
+    source: &[u8],
+    symbol: &RawSymbol,
+    children: &[(usize, usize)],
+) -> TokenHashes {
+    let (mut all, mut code, mut shape) = (Fnv::new(), Fnv::new(), Fnv::new());
+    let first = tokens.partition_point(|t| t.start < symbol.start_byte);
+    let inside = tokens[first..]
+        .iter()
+        .take_while(|t| t.end <= symbol.end_byte);
+    let own = inside.filter(|t| !children.iter().any(|&(s, e)| s <= t.start && t.end <= e));
+    for token in own {
+        let text = &source[token.start..token.end.min(source.len())];
+        all.write(text);
+        all.write(b"\x00");
+        match token.class {
+            TokenClass::Comment | TokenClass::Doc => {}
+            TokenClass::Ident => {
+                code.write(text);
+                code.write(b"\x00");
+                shape.write(b"\x01\x00");
+            }
+            TokenClass::Code => {
+                code.write(text);
+                code.write(b"\x00");
+                shape.write(text);
+                shape.write(b"\x00");
+            }
+        }
+    }
+    TokenHashes {
+        all: all.finish(),
+        code: code.finish(),
+        shape: shape.finish(),
     }
 }
 
@@ -170,6 +240,7 @@ fn build_symbols(raw: &[RawSymbol], parents: &[Option<usize>], source: &[u8]) ->
             end_line: symbol.end_line,
             own_hash: own_hash(source, symbol.start_byte, symbol.end_byte, child_ranges),
             move_hash: move_hash(text),
+            tokens: TokenHashes::default(),
             signature: symbol.signature.clone(),
             markers: Vec::new(),
         });

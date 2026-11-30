@@ -54,6 +54,9 @@ pub struct Signature {
     pub is_async: bool,
     /// Base classes (classes only).
     pub bases: Vec<String>,
+    /// Assigned value (variables only); variables keep their annotation in `returns`.
+    #[serde(default)]
+    pub value: Option<String>,
 }
 
 /// Arguments passed at a call site.
@@ -65,6 +68,48 @@ pub struct CallArgs {
     pub star: bool,
     /// `**mapping` forwarded.
     pub double_star: bool,
+}
+
+/// Kind of user-facing entry a definition provides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ExposureKind {
+    /// A command-line command; `options` are its parameters.
+    Command,
+    /// An HTTP route (`GET /path`).
+    Route,
+    /// A setting read from the environment; `default` is its default value.
+    Setting,
+}
+
+/// A user-facing entry provided by a definition.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Exposure {
+    pub kind: ExposureKind,
+    /// How users refer to it: command name, `METHOD /path`, environment variable.
+    pub name: String,
+    /// Command options (`--use-db`) and arguments (`<path>`).
+    pub options: Vec<String>,
+    pub default: Option<String>,
+}
+
+/// Role of a token in change classification.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TokenClass {
+    /// Keywords, operators, literals.
+    Code,
+    /// Names.
+    Ident,
+    Comment,
+    /// Documentation strings.
+    Doc,
+}
+
+/// A token by byte range.
+#[derive(Debug, Clone, Copy)]
+pub struct RawToken {
+    pub start: usize,
+    pub end: usize,
+    pub class: TokenClass,
 }
 
 /// A notable control-flow construct, e.g. `raise ValueError`.
@@ -141,6 +186,9 @@ pub struct Import {
     pub name: Option<String>,
     /// Relative import level (number of leading dots); 0 for absolute imports.
     pub level: u32,
+    /// 1-based line of the binding (the imported name).
+    #[serde(default)]
+    pub line: u32,
 }
 
 /// Everything an extractor reports about one source file.
@@ -151,6 +199,11 @@ pub struct RawFacts {
     pub imports: Vec<Import>,
     /// Notable control flow (e.g. `raise ValueError`), attributed to the enclosing symbol.
     pub markers: Vec<RawMarker>,
+    /// The file runs as a program (Python: an `if __name__ == "__main__":` block).
+    pub runnable: bool,
+    /// Every token (leaf) of the file, classified; used to tell formatting-, docs- and
+    /// name-only changes apart. Not cached.
+    pub tokens: Vec<RawToken>,
     pub has_errors: bool,
 }
 
@@ -201,6 +254,12 @@ pub trait Language: Send + Sync {
     /// Whether a referenced name is a builtin, omitted from change summaries.
     fn is_builtin(&self, _name: &str) -> bool {
         false
+    }
+
+    /// What a definition exposes to users of the code (CLI command, HTTP route, setting), if
+    /// anything.
+    fn exposure(&self, _facts: &crate::facts::Facts, _sym: u32) -> Option<Exposure> {
+        None
     }
 
     /// Whether `name` is an implicit receiver parameter (`self`, `this`), whose attributes are

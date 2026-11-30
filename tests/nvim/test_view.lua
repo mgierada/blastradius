@@ -40,10 +40,26 @@ T["opens a tab with panel, stack and info"] = function()
   local tabs = #api.nvim_list_tabpages()
   view.open(fixture(), ctx())
   eq(#api.nvim_list_tabpages(), tabs + 1)
-  eq(api.nvim_get_current_win(), view.session.wins.panel)
+  eq(api.nvim_get_current_win(), view.session.wins.stack)
+  eq(view.session.mode, "overview")
+  eq(contains(lines("panel"), "◆ Overview"), true)
   eq(contains(lines("panel"), "[1] fetch (+2)"), true)
-  eq(contains(lines("stack"), "[1/2] fetch (+2)"), true)
+  eq(contains(lines("stack"), "━━ FLOWS"), true)
+end
+
+T["opens a symbol from the overview and goes back"] = function()
+  view.open(fixture(), ctx())
+  for line, item in pairs(view.session.items.stack) do
+    if item.kind == "flow_node" and item.symbol == 0 then
+      api.nvim_win_set_cursor(view.session.wins.stack, { line, 0 })
+    end
+  end
+  view.select()
+  eq(view.session.mode, "symbol")
+  eq(contains(lines("stack"), "+def fetch(url, retries=3):"), true)
   eq(contains(lines("info"), "fetch  function modified"), true)
+  view.show_overview()
+  eq(view.session.mode, "overview")
 end
 
 T["navigates clusters and symbols"] = function()
@@ -68,6 +84,7 @@ end
 
 T["toggles viewed for a whole cluster from the panel"] = function()
   view.open(fixture(), ctx())
+  api.nvim_set_current_win(view.session.wins.panel)
   local panel_items = view.session.items.panel
   for line, item in pairs(panel_items) do
     if item.kind == "cluster" and item.cluster == 0 then
@@ -86,7 +103,7 @@ T["toggles the info window"] = function()
   eq(view.session.wins.info, nil)
   view.toggle_info()
   eq(api.nvim_win_is_valid(view.session.wins.info), true)
-  eq(contains(lines("info"), "fetch"), true)
+  eq(contains(lines("info"), "Move the cursor onto a symbol"), true)
 end
 
 T["close removes the tab and session"] = function()
@@ -129,6 +146,8 @@ T["end to end with the real binary"] = function()
   eq(vim.wait(10000, function() return report ~= nil end), true)
   view.open(report, view.context(report, repo, "main..feature"))
   eq(view.session.ctx.head_checked_out, true)
+  eq(contains(lines("stack"), "━━ FLOWS") or contains(lines("stack"), "━━ SIDE CHANGES"), true)
+  view.show_cluster(0)
   eq(contains(lines("stack"), "Change f and g"), true)
   eq(contains(lines("stack"), "+    return f() + 1"), true)
   eq(contains(lines("panel"), "[1] Change f and g"), true)

@@ -24,13 +24,14 @@ local LINE_GROUP = { added = "LensAdd", removed = "LensDelete" }
 ---@return lens.Builder
 function M.render(model, cluster_id, state, icons, read_file)
   local b = builder.new()
-  local cluster = model:cluster(cluster_id)
+  -- A table is an ad-hoc group (e.g. one symbol opened from the overview).
+  local cluster = type(cluster_id) == "table" and cluster_id or model:cluster(cluster_id)
   if not cluster then
     b:add({ { "No clusters: nothing to review.", "LensDim" } })
     return b
   end
   b:add({
-    { ("[%d/%d] "):format(cluster.id + 1, model:cluster_count()), "LensDim" },
+    { cluster.id and ("[%d/%d] "):format(cluster.id + 1, model:cluster_count()) or "", "LensDim" },
     { cluster.title, "LensTitle" },
   }, { kind = "cluster", cluster = cluster.id })
   if cluster.subtitle and cluster.subtitle ~= "" then
@@ -72,7 +73,8 @@ function M.render_symbol(b, model, id, state, icons, read_file)
   if lines then
     M.render_expanded(b, model, id, lines)
   else
-    for _, hunk_id in ipairs(model.owned_hunks[id] or {}) do
+    local hunks = state.all_hunks and model:symbol_hunks(id) or model.owned_hunks[id] or {}
+    for _, hunk_id in ipairs(hunks) do
       M.render_hunk(b, model, hunk_id, id)
     end
   end

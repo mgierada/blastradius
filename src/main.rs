@@ -76,6 +76,9 @@ struct AnalyzeArgs {
     /// Text format: omit hunk contents.
     #[arg(long)]
     no_diff: bool,
+    /// Text format: also list clusters (groups of connected changes) with their diffs.
+    #[arg(long)]
+    clusters: bool,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -104,7 +107,7 @@ fn main() -> Result<()> {
     };
     let report = analyze(&args.repo, &options)?;
     let output = match args.format {
-        Format::Text => render_text(&report, !args.no_diff),
+        Format::Text => render_text(&report, !args.no_diff, args.clusters),
         Format::Json if args.pretty => serde_json::to_string_pretty(&report)?,
         Format::Json => serde_json::to_string(&report)?,
         Format::Html => lens::html::render_graph(&report, None)?,

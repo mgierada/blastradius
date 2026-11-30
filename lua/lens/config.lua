@@ -16,6 +16,7 @@
 ---@field refresh string
 ---@field close string
 ---@field graph string
+---@field back string
 
 ---@class lens.Config
 ---@field cmd string|nil Path to the `lens` binary; auto-detected when nil.
@@ -64,6 +65,7 @@ M.defaults = {
     refresh = "R",
     close = "q",
     graph = "gG",
+    back = "<BS>",
   },
 }
 

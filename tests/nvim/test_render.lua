@@ -209,4 +209,24 @@ T["graph"]["embeds raw report JSON and focus into the template"] = function()
   eq(html:find("/*LENS_REPORT*/", 1, true), nil)
 end
 
+
+T["overview"] = MiniTest.new_set()
+
+T["overview"]["renders attention, interface, flows, side changes and tests"] = function()
+  local overview = require("lens.render.overview")
+  local built, flow_lines = overview.render(model())
+  eq(find(built, "━━ NEEDS ATTENTION") ~= nil, true)
+  local finding = find(built, "✗ tests/test_http.py:2")
+  eq(built.items[finding].kind, "finding")
+  eq(find(built, "API   ~ fetch  +retries=3") ~= nil, true)
+  eq(built.lines[flow_lines[1]], " 1 pkg/cli.py  (2 changes)")
+  local unchanged = find(built, "◦ CLI run  cli.py:4")
+  local changed = find(built, "[mod] fetch  http.py:1  {+retries=3}")
+  eq(unchanged < changed, true)
+  eq(built.items[changed].symbol, 0)
+  eq(find(built, "⚙ mentions pkg/other.py") ~= nil, true)
+  eq(find(built, "━━ SIDE CHANGES") ~= nil, true)
+  eq(find(built, " tests/test_http.py  +1 ~0 -0") ~= nil, true)
+end
+
 return T

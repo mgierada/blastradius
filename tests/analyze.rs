@@ -5,7 +5,7 @@ use std::process::Command;
 
 use globset::GlobSet;
 use lens::analysis::{AnalyzeOptions, analyze};
-use lens::model::{CallCheck, Change, ChangedSymbol, Cluster, EdgeKind, Report};
+use lens::model::{CallCheck, Change, ChangeNature, ChangedSymbol, Cluster, EdgeKind, Report};
 use tempfile::TempDir;
 
 fn git(dir: &Path, args: &[&str]) {
@@ -547,4 +547,169 @@ fn graph_page_embeds_the_report_safely() {
         page.matches("</script>").count(),
         lens::html::GRAPH_TEMPLATE.matches("</script>").count()
     );
+}
+
+#[test]
+fn attention_reports_removed_names_still_imported_and_markers() {
+    let repo = fixture();
+    let root = repo.path();
+    write(
+        root,
+        "pkg/util.py",
+        "def unrelated_renamed():\n    # TODO: drop after migration\n    return 2\n",
+    );
+    commit(root, "Rename unrelated");
+    write(
+        root,
+        "tests/test_util.py",
+        "from pkg.util import unrelated\n\n\ndef test_unrelated():\n    assert unrelated() == 2\n",
+    );
+    git(root, &["checkout", "-q", "main"]);
+    write(
+        root,
+        "tests/test_util.py",
+        "from pkg.util import unrelated\n\n\ndef test_unrelated():\n    assert unrelated() == 2\n",
+    );
+    commit(root, "Test unrelated");
+    git(root, &["checkout", "-q", "feature"]);
+    git(root, &["merge", "-q", "--no-edit", "main"]);
+    let report = analyze(root, &options(false)).unwrap();
+    let messages: Vec<String> = report
+        .attention
+        .iter()
+        .map(|f| format!("{}:{} {}", f.path, f.line, f.message))
+        .collect();
+    assert!(
+        messages.contains(
+            &"tests/test_util.py:1 imports `unrelated`, which this branch removes (renamed to `unrelated_renamed`?)"
+                .to_string()
+        ),
+        "{messages:?}"
+    );
+    assert!(messages.contains(&"pkg/util.py:2 # TODO: drop after migration".to_string()));
+    // The unchanged test's use of `unrelated` is explained by the import finding.
+    assert!(
+        !messages
+            .iter()
+            .any(|m| m.contains("still uses `unrelated`")),
+        "{messages:?}"
+    );
+}
+
+#[test]
+fn labels_cosmetic_modifications() {
+    let repo = fixture();
+    let root = repo.path();
+    git(root, &["checkout", "-q", "main"]);
+    write(
+        root,
+        "pkg/cosmetic.py",
+        "def spaced(a, b):\n    return a + b\n\n\ndef documented(a):\n    return a\n\n\n\
+         def renamed(value):\n    return value * 2\n\n\ndef real(a):\n    return a\n",
+    );
+    commit(root, "Add cosmetic");
+    git(root, &["checkout", "-q", "feature"]);
+    git(root, &["merge", "-q", "--no-edit", "main"]);
+    write(
+        root,
+        "pkg/cosmetic.py",
+        "def spaced(a,   b):\n    return a  +  b\n\n\n\
+         def documented(a):\n    \"\"\"Identity.\"\"\"\n    # keep as is\n    return a\n\n\n\
+         def renamed(amount):\n    return amount * 2\n\n\ndef real(a):\n    return a + 1\n",
+    );
+    commit(root, "Cosmetic edits");
+    let report = analyze(root, &options(false)).unwrap();
+    let nature = |name: &str| symbol(&report, name).nature;
+    assert_eq!(nature("spaced"), Some(ChangeNature::Formatting));
+    assert_eq!(nature("documented"), Some(ChangeNature::Docs));
+    assert_eq!(nature("renamed"), Some(ChangeNature::Names));
+    assert_eq!(nature("real"), None);
+}
+
+#[test]
+fn docstring_edits_with_escapes_are_docs_not_formatting() {
+    let repo = fixture();
+    let root = repo.path();
+    git(root, &["checkout", "-q", "main"]);
+    write(
+        root,
+        "pkg/doc.py",
+        "def run():\n    \"\"\"Run it:\n        cli --id a \\\n    \"\"\"\n    return 1\n",
+    );
+    commit(root, "Add doc");
+    git(root, &["checkout", "-q", "feature"]);
+    git(root, &["merge", "-q", "--no-edit", "main"]);
+    write(
+        root,
+        "pkg/doc.py",
+        "def run():\n    \"\"\"Run it:\n        cli --id b \\\n    \"\"\"\n    return 1\n",
+    );
+    commit(root, "Doc tweak");
+    let report = analyze(root, &options(false)).unwrap();
+    assert_eq!(symbol(&report, "run").nature, Some(ChangeNature::Docs));
+}
+
+#[test]
+fn interface_lists_commands_settings_make_targets_and_dependencies() {
+    let repo = fixture();
+    let root = repo.path();
+    git(root, &["checkout", "-q", "main"]);
+    write(root, "Makefile", "test:\n\tpytest\n");
+    write(
+        root,
+        "pyproject.toml",
+        "[project]\ndependencies = [\n  \"requests==2.0\",\n]\n",
+    );
+    write(
+        root,
+        "pkg/cli.py",
+        "@app.command()\ndef run_job(path, fast: bool = False):\n    pass\n",
+    );
+    commit(root, "Base tooling");
+    git(root, &["checkout", "-q", "feature"]);
+    git(root, &["merge", "-q", "--no-edit", "main"]);
+    write(
+        root,
+        "Makefile",
+        "test:\n\tpytest -m 'not db'\n\ndb-up: ##@ start the database\n\tdocker compose up\n",
+    );
+    write(
+        root,
+        "pyproject.toml",
+        "[project]\ndependencies = [\n  \"requests==2.0\",\n  \"structlog==26.1.0\",\n]\n\n\
+         [dependency-groups]\nembeddings = [\"psycopg==3.3.9\"]\n\n[tool.pytest.ini_options]\n\
+         markers = [\"db\"]\n",
+    );
+    write(
+        root,
+        "pkg/cli.py",
+        "@app.command()\ndef run_job(path, fast: bool = False, use_db: bool = False):\n    pass\n",
+    );
+    write(
+        root,
+        "pkg/settings.py",
+        "class DbSettings(BaseSettings):\n    model_config = SettingsConfigDict(env_prefix=\"APP_DB_\")\n\n    \
+         url: str = \"postgresql://localhost\"\n",
+    );
+    commit(root, "Add database");
+    let report = analyze(root, &options(false)).unwrap();
+    let lines: Vec<String> = report
+        .interface
+        .iter()
+        .map(|c| format!("{:?} {:?} {} {}", c.kind, c.delta, c.name, c.detail))
+        .collect();
+    for expected in [
+        "Command Changed run-job +--use-db",
+        "Setting Added APP_DB_URL default \"postgresql://localhost\"",
+        "MakeTarget Added db-up start the database",
+        "MakeTarget Changed test recipe changed",
+        "Dependency Added structlog ==26.1.0",
+        "Dependency Added psycopg ==3.3.9 (group embeddings)",
+    ] {
+        assert!(
+            lines.contains(&expected.to_string()),
+            "missing {expected:?} in {lines:#?}"
+        );
+    }
+    assert!(!lines.iter().any(|l| l.contains("markers")), "{lines:#?}");
 }

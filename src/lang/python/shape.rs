@@ -4,11 +4,14 @@
 use tree_sitter::Node;
 
 use crate::lang::{
-    CallArgs, CallCheck, CallTarget, Param, ParamKind, RawMarker, Signature, SymbolKind,
+    CallArgs, CallCheck, CallTarget, Param, ParamKind, RawMarker, RawToken, Signature, SymbolKind,
+    TokenClass,
 };
 
 /// Longest snippet kept for annotations, defaults, decorators and markers.
 const MAX_TEXT: usize = 60;
+/// Longest variable value kept (settings like `model_config` hold configuration in it).
+const MAX_VALUE: usize = 200;
 
 const BUILTINS: &[&str] = &[
     "abs",
@@ -76,12 +79,17 @@ pub fn is_builtin(name: &str) -> bool {
 
 /// Compact single-line text of a node, truncated for display.
 pub fn snippet(node: Node, source: &[u8]) -> String {
+    snippet_max(node, source, MAX_TEXT)
+}
+
+/// Compact single-line text of a node, truncated to `max` characters.
+fn snippet_max(node: Node, source: &[u8], max: usize) -> String {
     let text = node.utf8_text(source).unwrap_or_default();
     let compact: String = text.split_whitespace().collect::<Vec<&str>>().join(" ");
-    if compact.chars().count() <= MAX_TEXT {
+    if compact.chars().count() <= max {
         return compact;
     }
-    let cut: String = compact.chars().take(MAX_TEXT - 1).collect();
+    let cut: String = compact.chars().take(max - 1).collect();
     format!("{cut}…")
 }
 
@@ -119,8 +127,25 @@ pub fn signature(definition: Node, outer: Node, source: &[u8]) -> Option<Signatu
                 .unwrap_or_default(),
             ..Signature::default()
         }),
+        "expression_statement" => variable_signature(definition, source),
         _ => None,
     }
+}
+
+/// Annotation (in `returns`) and value of a `name: T = value` assignment.
+fn variable_signature(statement: Node, source: &[u8]) -> Option<Signature> {
+    let assignment = named_children(statement)
+        .into_iter()
+        .find(|c| c.kind() == "assignment")?;
+    Some(Signature {
+        returns: assignment
+            .child_by_field_name("type")
+            .map(|t| snippet(t, source)),
+        value: assignment
+            .child_by_field_name("right")
+            .map(|v| snippet_max(v, source, MAX_VALUE)),
+        ..Signature::default()
+    })
 }
 
 fn function_signature(definition: Node, decorators: Vec<String>, source: &[u8]) -> Signature {
@@ -138,6 +163,7 @@ fn function_signature(definition: Node, decorators: Vec<String>, source: &[u8]) 
         decorators,
         is_async,
         bases: Vec::new(),
+        value: None,
     }
 }
 
@@ -270,6 +296,66 @@ fn caught(node: Node, source: &[u8]) -> String {
     value.map_or("except".to_string(), |v| {
         format!("except {}", snippet(v, source))
     })
+}
+
+/// Every leaf token, classified as code, name, comment or docstring.
+pub fn tokens(root: Node) -> Vec<RawToken> {
+    let docs = docstring_ranges(root);
+    let in_doc = |start: usize| docs.iter().any(|&(s, e)| s <= start && start < e);
+    let mut tokens: Vec<RawToken> = Vec::new();
+    let mut stack: Vec<Node> = vec![root];
+    while let Some(node) = stack.pop() {
+        // String content is one token: its escape sequences are child nodes, and the plain text
+        // between them would otherwise belong to no leaf.
+        if node.child_count() > 0 && node.kind() != "string_content" {
+            let mut cursor = node.walk();
+            stack.extend(node.children(&mut cursor));
+            continue;
+        }
+        let class = match node.kind() {
+            _ if in_doc(node.start_byte()) => TokenClass::Doc,
+            "comment" => TokenClass::Comment,
+            "identifier" => TokenClass::Ident,
+            _ => TokenClass::Code,
+        };
+        if node.end_byte() > node.start_byte() {
+            tokens.push(RawToken {
+                start: node.start_byte(),
+                end: node.end_byte(),
+                class,
+            });
+        }
+    }
+    tokens
+}
+
+/// Byte ranges of docstrings: a string statement opening a module, class or function body.
+fn docstring_ranges(root: Node) -> Vec<(usize, usize)> {
+    let mut ranges: Vec<(usize, usize)> = Vec::new();
+    let mut stack: Vec<Node> = vec![root];
+    while let Some(node) = stack.pop() {
+        let opens_body = node.kind() == "module"
+            || (node.kind() == "block"
+                && node.parent().is_some_and(|p| {
+                    matches!(p.kind(), "function_definition" | "class_definition")
+                }));
+        if opens_body {
+            let first = named_children(node)
+                .into_iter()
+                .find(|c| c.kind() != "comment");
+            let doc = first
+                .filter(|s| s.kind() == "expression_statement")
+                .and_then(|s| {
+                    let inner = named_children(s);
+                    (inner.len() == 1 && inner[0].kind() == "string").then_some(s)
+                });
+            if let Some(doc) = doc {
+                ranges.push((doc.start_byte(), doc.end_byte()));
+            }
+        }
+        stack.extend(named_children(node));
+    }
+    ranges
 }
 
 /// Bind a call's arguments to the target's parameters following Python's rules.

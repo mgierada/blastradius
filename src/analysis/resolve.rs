@@ -19,11 +19,23 @@ use super::changes::{ChangeSet, Loc};
 /// Resolved relationships for all changes.
 pub struct Links {
     pub edges: Vec<Edge>,
+    /// Head imports of names that only exist on the base side (removed or moved away).
+    pub dangling_imports: Vec<DanglingImport>,
     /// Impact per change id, sorted by path and line.
     pub impact: Vec<Vec<Impact>>,
     /// Distinct referrers per change id.
     pub ref_counts: Vec<usize>,
     pub hub: Vec<bool>,
+}
+
+/// `import`/`from … import` of a name this branch removed or moved.
+#[derive(Debug, Clone)]
+pub struct DanglingImport {
+    pub path: String,
+    pub line: u32,
+    /// Name as imported (the imported member, or the module).
+    pub name: String,
+    pub target: usize,
 }
 
 /// A name some change can be reached by.
@@ -140,7 +152,42 @@ pub fn link(
         .flatten()
         .collect();
     hits.extend(deleted_code_hits(files, set, &base_names, &counts));
-    aggregate(hits, set.changes.len(), hub_threshold)
+    let dangling_imports = head
+        .par_iter()
+        .filter_map(|file| {
+            Some(dangling_imports(
+                file,
+                registry.by_id(file.lang)?,
+                &head_names,
+            ))
+        })
+        .flatten()
+        .collect();
+    let mut links = aggregate(hits, set.changes.len(), hub_threshold);
+    links.dangling_imports = dangling_imports;
+    links
+}
+
+/// Imports in `file` that bind a name existing only on the base side.
+fn dangling_imports(
+    file: &IndexedFile,
+    lang: &dyn Language,
+    names: &NameTable,
+) -> Vec<DanglingImport> {
+    let bound = file.facts.imports.iter().filter(|i| i.local.is_some());
+    bound
+        .filter_map(|import| {
+            let target = lang.resolve_import(&file.path, import)?;
+            let found = names.qualified.get(&target).filter(|t| t.dangling)?;
+            let name = import.name.clone().unwrap_or_else(|| import.module.clone());
+            Some(DanglingImport {
+                path: file.path.clone(),
+                line: import.line,
+                name,
+                target: found.id,
+            })
+        })
+        .collect()
 }
 
 fn name_tables(files: &[ChangedFile], set: &ChangeSet) -> (NameTable, NameTable) {
@@ -229,11 +276,10 @@ fn resolve_file(
     counts: &HashMap<String, usize>,
     set: &ChangeSet,
 ) -> Vec<Hit> {
-    let candidates = scope
-        .facts
-        .refs
-        .iter()
-        .filter(|r| names.short.contains_key(last_part(&r.name)));
+    let candidates = scope.facts.refs.iter().filter(|r| {
+        let first = r.name.split('.').next().unwrap_or(&r.name);
+        names.short.contains_key(last_part(&r.name)) || names.short.contains_key(first)
+    });
     let candidates: Vec<&Ref> = candidates.collect();
     if candidates.is_empty() {
         return Vec::new();
@@ -242,18 +288,41 @@ fn resolve_file(
     candidates
         .into_iter()
         .filter_map(|r| {
-            let (target, confidence) = resolve_ref(r, scope, &qualnames, names, counts)?;
+            // `CONST.method()` / `config.FIELD`: when the full chain does not resolve, its first
+            // name is still a reference to whatever it names.
+            let via_head = || {
+                let (head, _) = r.name.split_once('.')?;
+                let head_ref = Ref {
+                    name: head.to_string(),
+                    is_call: false,
+                    call: None,
+                    ..r.clone()
+                };
+                resolve_ref(&head_ref, scope, &qualnames, names, counts)
+            };
+            let (target, confidence, through_head) =
+                match resolve_ref(r, scope, &qualnames, names, counts) {
+                    Some((target, confidence)) => (target, confidence, false),
+                    None => {
+                        let (target, confidence) = via_head()?;
+                        (target, confidence, true)
+                    }
+                };
             let caller = caller_of(r, scope, set);
-            let kind = if r.is_call {
+            let kind = if r.is_call && !through_head {
                 EdgeKind::Call
             } else {
                 EdgeKind::Reference
             };
-            let call = r.call.clone().map(|args| CallSite {
-                line: r.line,
-                args,
-                callee: r.name.clone(),
-            });
+            let call = r
+                .call
+                .clone()
+                .filter(|_| !through_head)
+                .map(|args| CallSite {
+                    line: r.line,
+                    args,
+                    callee: r.name.clone(),
+                });
             Some(Hit {
                 caller,
                 line: r.line,
@@ -462,6 +531,7 @@ fn aggregate(hits: Vec<Hit>, count: usize, hub_threshold: usize) -> Links {
         .collect();
     Links {
         edges,
+        dangling_imports: Vec::new(),
         impact,
         ref_counts,
         hub,

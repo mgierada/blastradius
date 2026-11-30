@@ -8,10 +8,14 @@ use crate::model::{CallCheck, Change, ChangedSymbol, Cluster, Confidence, Report
 
 const SHORT_SHA: usize = 8;
 
-/// Render the report cluster by cluster.
-pub fn render_text(report: &Report, show_diff: bool) -> String {
+/// Render the overview, then (with `clusters`) the report cluster by cluster.
+pub fn render_text(report: &Report, show_diff: bool, clusters: bool) -> String {
     let mut out = String::new();
     header(&mut out, report);
+    out.push_str(&crate::overview::render_overview(report));
+    if !clusters {
+        return out;
+    }
     for cluster in &report.clusters {
         render_cluster(&mut out, report, cluster, show_diff);
     }

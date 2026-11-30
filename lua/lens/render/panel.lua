@@ -5,6 +5,7 @@ local hl = require("lens.highlights")
 local M = {}
 
 ---@class lens.PanelState
+---@field mode "overview"|"cluster"|"symbol" what the main view shows
 ---@field current integer|nil cluster shown in the main view
 ---@field expanded table<integer, boolean> clusters unfolded in the tree
 ---@field viewed table<integer, boolean> symbols marked as viewed
@@ -42,6 +43,19 @@ function M.render(model, state, icons)
     },
   })
   b:blank()
+  local overview_row = b:add({ { "◆ Overview", "LensSymbol" } }, { kind = "overview" })
+  if state.mode == "overview" then
+    b:line_highlight(overview_row, "LensCurrent")
+  end
+  for index, flow in ipairs(report.flows or {}) do
+    b:add({
+      { ("   %d "):format(index), "LensDim" },
+      { vim.fn.fnamemodify(flow.title, ":h:t") .. "/" .. vim.fn.fnamemodify(flow.title, ":t") },
+      { ("  (%d)"):format(#flow.changes), "LensDim" },
+    }, { kind = "flow", flow = index })
+  end
+  b:blank()
+  b:add({ { "Clusters", "LensTitle" } })
   for _, cluster in ipairs(report.clusters) do
     M.render_cluster(b, model, cluster, state, icons)
   end
@@ -69,7 +83,7 @@ function M.render_cluster(b, model, cluster, state, icons)
     { cluster.title, done and "LensViewed" or "LensSymbol" },
     { done and (" " .. icons.viewed) or "", "LensAdded" },
   }, { kind = "cluster", cluster = cluster.id })
-  if state.current == cluster.id then
+  if state.mode == "cluster" and state.current == cluster.id then
     b:line_highlight(row, "LensCurrent")
   end
   if not open then

@@ -2,8 +2,12 @@
 //!
 //! Pipeline: index head → diff → symbol changes → reference resolution → clusters → commit context.
 
+mod attention;
+mod callgraph;
 mod changes;
 mod cluster;
+mod flows;
+mod interface;
 mod links;
 mod naming;
 mod resolve;
@@ -96,6 +100,7 @@ pub fn analyze(repo: &Path, options: &AnalyzeOptions) -> Result<Report> {
         .collect();
     let why = why::collect(&git, &merge_base, &head_sha, &blame_input, options.blame)?;
 
+    let graph = callgraph::build(&registry, &head_files);
     let parts = ReportParts {
         files: &files,
         set: &set,
@@ -103,6 +108,9 @@ pub fn analyze(repo: &Path, options: &AnalyzeOptions) -> Result<Report> {
         broken_calls: &broken_calls,
         why: &why,
         hunks: &hunk_list,
+        registry: &registry,
+        head: &head_files,
+        graph: &graph,
     };
     let mut report = parts.build(options.impact_limit);
     report.repo = git.root().display().to_string();
@@ -183,6 +191,9 @@ struct ReportParts<'a> {
     broken_calls: &'a [usize],
     why: &'a Why,
     hunks: &'a [(usize, &'a Hunk)],
+    registry: &'a Registry,
+    head: &'a [IndexedFile],
+    graph: &'a callgraph::CallGraph,
 }
 
 impl ReportParts<'_> {
@@ -198,6 +209,18 @@ impl ReportParts<'_> {
         let mut edges: Vec<Edge> = self.links.edges.clone();
         edges.extend(self.text_links(&symbols));
         let commit_groups = self.commit_groups(&hunks);
+        let attention = attention::findings(&symbols, self.links, &hunks);
+        let interface = interface::interface_changes(self.files, self.set, &symbols, &hunks);
+        let flow_report = flows::flows(&flows::FlowContext {
+            registry: self.registry,
+            head: self.head,
+            files: self.files,
+            set: self.set,
+            symbols: &symbols,
+            edges: &edges,
+            graph: self.graph,
+        });
+        let side_changes = without_interface_files(flow_report.side_changes, &symbols, &interface);
         let clusters = self.clusters(&symbols, &hunks, &edges, &commit_groups, impact_limit);
         let files = self.file_reports();
         let represented: HashSet<&str> = symbols.iter().map(|s| s.path.as_str()).collect();
@@ -240,6 +263,10 @@ impl ReportParts<'_> {
             edges,
             clusters,
             unclustered_files,
+            attention,
+            interface,
+            flows: flow_report.flows,
+            side_changes,
         }
     }
 
@@ -291,6 +318,7 @@ impl ReportParts<'_> {
             signature,
             summary,
             broken_calls: self.broken_calls[id],
+            nature: summary::nature(self.files, change),
         }
     }
 
@@ -576,4 +604,19 @@ fn disambiguate_titles(clusters: &mut [Cluster], symbols: &[ChangedSymbol]) {
             cluster.title = format!("{} · {name}", cluster.title);
         }
     }
+}
+
+/// Side changes minus files already reported as interface changes (Makefile, compose, manifests).
+fn without_interface_files(
+    side: Vec<usize>,
+    symbols: &[ChangedSymbol],
+    interface: &[crate::model::InterfaceChange],
+) -> Vec<usize> {
+    let reported: HashSet<&str> = interface.iter().map(|c| c.path.as_str()).collect();
+    side.into_iter()
+        .filter(|&id| {
+            let symbol = &symbols[id];
+            symbol.kind != SymbolKind::File || !reported.contains(symbol.path.as_str())
+        })
+        .collect()
 }

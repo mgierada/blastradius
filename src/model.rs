@@ -30,6 +30,127 @@ pub struct Report {
     pub clusters: Vec<Cluster>,
     /// Changed files with no symbol-level analysis (unsupported language, excluded, etc.).
     pub unclustered_files: Vec<String>,
+    /// Things a reviewer must look at first (broken calls, removed names still in use, debug
+    /// leftovers), most severe first.
+    /// What changes for users of the code: commands, routes, settings, make targets,
+    /// infrastructure, dependencies and public API.
+    pub interface: Vec<InterfaceChange>,
+    /// How entry points (commands, routes, scripts) reach the changes, through unchanged code.
+    pub flows: Vec<Flow>,
+    /// Changes on no flow and not tests (side changes, data, lock files), by symbol id.
+    pub side_changes: Vec<usize>,
+    pub attention: Vec<Finding>,
+}
+
+/// Entry points of one file and the call trees through which they reach changes.
+#[derive(Debug, Clone, Serialize)]
+pub struct Flow {
+    /// File of the entry points, e.g. `highfive_models/embeddings/main.py`.
+    pub title: String,
+    pub entries: Vec<FlowNode>,
+    /// Other entry points reaching only changes already shown here.
+    pub also: Vec<FlowNode>,
+    /// Changed symbols on this flow.
+    pub changes: Vec<usize>,
+}
+
+/// State of a definition on a flow.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FlowStatus {
+    New,
+    Modified,
+    Moved,
+    /// Unchanged code shown as context.
+    Unchanged,
+}
+
+/// A definition on a flow and what it calls (towards changes).
+#[derive(Debug, Clone, Serialize)]
+pub struct FlowNode {
+    /// `CLI ingest`, `GET /x`, `main.py (script)` for entries; the qualified name otherwise.
+    pub label: String,
+    pub path: String,
+    pub line: u32,
+    pub status: FlowStatus,
+    /// The changed symbol this node is (or belongs to).
+    pub symbol: Option<usize>,
+    /// Short description: signature changes or cosmetic nature.
+    pub note: Option<String>,
+    /// Changed files (configs, data) this node mentions, by symbol id.
+    pub mentions: Vec<usize>,
+    /// Already expanded earlier in this flow; children are not repeated.
+    pub repeated: bool,
+    pub children: Vec<FlowNode>,
+}
+
+/// Area of a user-facing change, in display order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InterfaceKind {
+    Command,
+    Route,
+    Setting,
+    MakeTarget,
+    Infra,
+    Dependency,
+    Api,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Delta {
+    Added,
+    Changed,
+    Removed,
+}
+
+/// One user-facing change.
+#[derive(Debug, Clone, Serialize)]
+pub struct InterfaceChange {
+    pub kind: InterfaceKind,
+    pub delta: Delta,
+    /// Command name, `METHOD /path`, environment variable, make target, file, package, symbol.
+    pub name: String,
+    /// What changed, e.g. `+--use-db`, `default 10 → 30`, `CREATE TABLE gallery_crops`.
+    pub detail: String,
+    pub path: String,
+    pub line: u32,
+    pub symbol: Option<usize>,
+}
+
+/// How urgent a finding is. Ordered most severe first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Severity {
+    Error,
+    Warning,
+    Note,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FindingKind {
+    /// A call that no longer matches the callee's new signature.
+    BrokenCall,
+    /// An import of a name this branch removed or moved.
+    DanglingImport,
+    /// A use of a name this branch removed or moved.
+    DanglingReference,
+    /// Debugger call or TODO-style marker in an added line.
+    Marker,
+}
+
+/// One thing that needs a reviewer's attention, at a location.
+#[derive(Debug, Clone, Serialize)]
+pub struct Finding {
+    pub kind: FindingKind,
+    pub severity: Severity,
+    pub path: String,
+    pub line: u32,
+    pub message: String,
+    /// The changed symbol the finding is about, if any.
+    pub symbol: Option<usize>,
 }
 
 #[derive(Debug, Serialize)]
@@ -121,8 +242,22 @@ pub struct ChangedSymbol {
     pub signature: Option<String>,
     /// What changed inside the symbol (signature, references, control flow).
     pub summary: Option<ChangeSummary>,
+    /// For modified definitions whose change is cosmetic: what kind of cosmetic.
+    pub nature: Option<ChangeNature>,
     /// Calls (changed or unchanged callers) that no longer match the new signature.
     pub broken_calls: usize,
+}
+
+/// A modification that leaves behaviour alone (as far as tokens can tell).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ChangeNature {
+    /// Only whitespace and layout.
+    Formatting,
+    /// Only comments and docstrings (and layout).
+    Docs,
+    /// Only names (identifiers) differ; the code structure is identical.
+    Names,
 }
 
 /// One described change of a signature.

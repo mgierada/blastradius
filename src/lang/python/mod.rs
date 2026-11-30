@@ -4,11 +4,12 @@ use anyhow::{Context, Result, anyhow};
 use streaming_iterator::StreamingIterator;
 use tree_sitter::{Node, Parser, Query, QueryCursor};
 
+mod exposure;
 mod shape;
 
 use super::{
-    CallArgs, CallCheck, CallTarget, Import, Language, RawFacts, RawRef, RawSymbol, SymbolKind,
-    nested_scope_candidates,
+    CallArgs, CallCheck, CallTarget, Exposure, Import, Language, RawFacts, RawRef, RawSymbol,
+    SymbolKind, nested_scope_candidates,
 };
 
 const SYMBOLS_QUERY: &str = include_str!("symbols.scm");
@@ -114,7 +115,7 @@ impl Language for Python {
     }
 
     fn version(&self) -> u32 {
-        3
+        8
     }
 
     fn matches(&self, path: &str) -> bool {
@@ -135,7 +136,9 @@ impl Language for Python {
             refs: self.extract_refs(root, source),
             imports: extract_imports(root, source),
             markers: shape::markers(root, source),
+            tokens: shape::tokens(root),
             has_errors: root.has_error(),
+            runnable: is_runnable(root, source),
         })
     }
 
@@ -209,6 +212,10 @@ impl Language for Python {
 
     fn is_receiver(&self, name: &str) -> bool {
         matches!(name, "self" | "cls")
+    }
+
+    fn exposure(&self, facts: &crate::facts::Facts, sym: u32) -> Option<Exposure> {
+        exposure::exposure(facts, sym)
     }
 }
 
@@ -302,6 +309,26 @@ fn extract_imports(root: Node, source: &[u8]) -> Vec<Import> {
     imports
 }
 
+/// Whether the module has a top-level `if __name__ == "__main__":` block.
+fn is_runnable(root: Node, source: &[u8]) -> bool {
+    let mut cursor = root.walk();
+    let statements: Vec<Node> = root.named_children(&mut cursor).collect();
+    statements
+        .into_iter()
+        .filter(|s| s.kind() == "if_statement")
+        .any(|s| {
+            let condition = s
+                .child_by_field_name("condition")
+                .and_then(|c| c.utf8_text(source).ok());
+            condition.is_some_and(|c| c.contains("__name__") && c.contains("__main__"))
+        })
+}
+
+/// 1-based line of a node.
+fn node_line(node: Node) -> u32 {
+    node.start_position().row as u32 + 1
+}
+
 /// `import a.b` binds `a`; `import a.b as x` binds `x` to `a.b`.
 fn plain_imports(node: Node, source: &[u8]) -> Vec<Import> {
     let mut cursor = node.walk();
@@ -321,6 +348,7 @@ fn plain_imports(node: Node, source: &[u8]) -> Vec<Import> {
                 module,
                 name: None,
                 level: 0,
+                line: node_line(name),
             })
         })
         .collect()
@@ -342,6 +370,7 @@ fn from_imports(node: Node, source: &[u8]) -> Vec<Import> {
             module,
             name: None,
             level,
+            line: node_line(node),
         }];
     }
     let mut cursor = node.walk();
@@ -356,6 +385,7 @@ fn from_imports(node: Node, source: &[u8]) -> Vec<Import> {
                 module: module.clone(),
                 name: Some(member),
                 level,
+                line: node_line(name),
             })
         })
         .collect()
@@ -423,7 +453,12 @@ mod tests {
             module: module.to_string(),
             name: name.map(str::to_string),
             level,
+            line: 0,
         }
+    }
+
+    fn at_line(import: Import, line: u32) -> Import {
+        Import { line, ..import }
     }
 
     #[test]
@@ -463,11 +498,11 @@ mod tests {
         let source = b"import a.b\nimport c.d as e\nfrom .m import f, g as h\nfrom ..p import *\n";
         let facts = Python::new().extract(source).unwrap();
         let expected = vec![
-            import(Some("a"), "a", None, 0),
-            import(Some("e"), "c.d", None, 0),
-            import(Some("f"), "m", Some("f"), 1),
-            import(Some("h"), "m", Some("g"), 1),
-            import(None, "p", None, 2),
+            at_line(import(Some("a"), "a", None, 0), 1),
+            at_line(import(Some("e"), "c.d", None, 0), 2),
+            at_line(import(Some("f"), "m", Some("f"), 1), 3),
+            at_line(import(Some("h"), "m", Some("g"), 1), 3),
+            at_line(import(None, "p", None, 2), 4),
         ];
         for item in expected {
             assert!(

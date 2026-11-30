@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::facts::{Facts, Symbol};
 use crate::lang::{CallCheck, CallTarget, Language, Param, ParamKind, Signature, SymbolKind};
-use crate::model::{CallSite, Change, ChangeSummary, Confidence, SignatureChange};
+use crate::model::{CallSite, Change, ChangeNature, ChangeSummary, Confidence, SignatureChange};
 
 use super::ChangedFile;
 use super::changes::{ChangeSet, Loc, SymbolChange};
@@ -129,16 +129,40 @@ fn sides<'a>(
     }
 }
 
+/// Cosmetic nature of a modified definition, from its own tokens on both sides.
+pub fn nature(files: &[ChangedFile], change: &SymbolChange) -> Option<ChangeNature> {
+    if change.change != Change::Modified {
+        return None;
+    }
+    let (base, head) = (
+        side(files, change.base, false)?,
+        side(files, change.head, true)?,
+    );
+    let (before, after) = (base.symbol()?.tokens, head.symbol()?.tokens);
+    if before.all == after.all {
+        Some(ChangeNature::Formatting)
+    } else if before.code == after.code {
+        Some(ChangeNature::Docs)
+    } else if before.shape == after.shape {
+        Some(ChangeNature::Names)
+    } else {
+        None
+    }
+}
+
 /// Head signature text and change summary for one change.
 pub fn summarize(
     files: &[ChangedFile],
     change: &SymbolChange,
 ) -> (Option<String>, Option<ChangeSummary>) {
     let (base, head) = sides(files, change);
-    let signature = head
-        .and_then(|h| h.symbol())
-        .and_then(|s| s.signature.as_ref())
-        .map(render_signature);
+    let signature = head.and_then(|h| h.symbol()).and_then(|s| {
+        let signature = s.signature.as_ref()?;
+        Some(match s.kind {
+            SymbolKind::Variable => render_variable(signature),
+            _ => render_signature(signature),
+        })
+    });
     let summary = match (change.change, base, head) {
         (Change::Deleted, _, _) => None,
         (_, Some(base), Some(head)) => Some(diff(base, head)),
@@ -166,6 +190,11 @@ fn diff(base: Side, head: Side) -> ChangeSummary {
         base.symbol().and_then(|s| s.signature.as_ref()),
         head.symbol(),
     ) {
+        (Some(before), Some(symbol)) if symbol.kind == SymbolKind::Variable => symbol
+            .signature
+            .as_ref()
+            .map(|after| variable_changes(before, after))
+            .unwrap_or_default(),
         (Some(before), Some(symbol)) => symbol
             .signature
             .as_ref()
@@ -255,6 +284,39 @@ pub fn signature_changes(before: &Signature, after: &Signature) -> Vec<Signature
     removed
         .into_iter()
         .for_each(|b| push("base_removed", format!("-base {b}")));
+    changes
+}
+
+/// Render a variable as `: T = value` (either part may be missing).
+pub fn render_variable(signature: &Signature) -> String {
+    let annotation = signature
+        .returns
+        .as_ref()
+        .map(|t| format!(": {t}"))
+        .unwrap_or_default();
+    let value = signature
+        .value
+        .as_ref()
+        .map(|v| format!(" = {v}"))
+        .unwrap_or_default();
+    format!("{annotation}{value}")
+}
+
+/// Type and value changes of a variable (class field, constant, setting).
+pub fn variable_changes(before: &Signature, after: &Signature) -> Vec<SignatureChange> {
+    let show = |v: &Option<String>| v.clone().unwrap_or_else(|| "∅".to_string());
+    let mut changes: Vec<SignatureChange> = Vec::new();
+    if before.returns != after.returns {
+        let text = format!("type {} → {}", show(&before.returns), show(&after.returns));
+        changes.push(SignatureChange { kind: "type", text });
+    }
+    if before.value != after.value {
+        let text = format!("value {} → {}", show(&before.value), show(&after.value));
+        changes.push(SignatureChange {
+            kind: "value",
+            text,
+        });
+    }
     changes
 }
 

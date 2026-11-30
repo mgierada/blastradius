@@ -11,5 +11,6 @@ pub mod html;
 pub mod index;
 pub mod lang;
 pub mod model;
+pub mod overview;
 pub mod render;
 pub mod why;

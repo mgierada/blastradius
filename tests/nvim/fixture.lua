@@ -89,5 +89,27 @@ return function()
       { id = 1, title = "lonely", subtitle = "pkg/ · other.py", symbols = { 3 }, hunks = { 3 }, commits = { SHA2 }, impact = {}, impact_total = 0 },
     },
     unclustered_files = { "README.md" },
+    attention = {
+      { kind = "broken_call", severity = "error", path = "tests/test_http.py", line = 2,
+        message = "`test_fetch` calls `fetch(…)`: missing required argument 'url'", symbol = 0 },
+    },
+    interface = {
+      { kind = "api", delta = "changed", name = "fetch", detail = "+retries=3", path = "pkg/http.py", line = 1, symbol = 0 },
+    },
+    flows = {
+      {
+        title = "pkg/cli.py", changes = { 0, 1 }, also = {},
+        entries = {
+          { label = "CLI run", path = "pkg/cli.py", line = 4, status = "unchanged", mentions = {}, repeated = false,
+            children = {
+              { label = "Client.load", path = "pkg/api.py", line = 5, status = "modified", symbol = 1, mentions = {}, repeated = false,
+                children = {
+                  { label = "fetch", path = "pkg/http.py", line = 1, status = "modified", symbol = 0, note = "+retries=3", mentions = { 3 }, repeated = false, children = {} },
+                } },
+            } },
+        },
+      },
+    },
+    side_changes = { 3 },
   }
 end
