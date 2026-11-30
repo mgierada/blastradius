@@ -18,6 +18,7 @@
 ---@field graph string
 ---@field back string
 ---@field ascii_graph string
+---@field help string
 
 ---@class lens.Config
 ---@field cmd string|nil Path to the `lens` binary; auto-detected when nil.
@@ -68,6 +69,7 @@ M.defaults = {
     graph = "gG",
     back = "<BS>",
     ascii_graph = "G",
+    help = "?",
   },
 }
 

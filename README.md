@@ -208,6 +208,7 @@ works), otherwise a read-only `lens://<sha>/<path>` buffer.
 | `G` | ASCII graph in the main window: the flow under the cursor (overview), the focused definition's callers and callees, or the current cluster. `<CR>` on a box opens it; `G` again returns |
 | `gG` | Open the interactive graph of all clusters in the browser, focused on the current one |
 | `<BS>` | Back to the overview |
+| `?` | Help: workflow, all key bindings (as configured) and legend in a floating window |
 | `q` | Close |
 
 ### Configuration
@@ -228,7 +229,7 @@ require("lens").setup({
               next_hunk = "]h", prev_hunk = "[h", next_symbol = "]s", prev_symbol = "[s",
               open_diff = "gd", open_file = "gf", hover = "K", expand = "e",
               toggle_info = "i", toggle_viewed = "x", focus = "<Tab>",
-              refresh = "R", close = "q", graph = "gG", back = "<BS>", ascii_graph = "G" }, -- set a key to "" to disable it
+              refresh = "R", close = "q", graph = "gG", back = "<BS>", ascii_graph = "G", help = "?" }, -- set a key to "" to disable it
 })
 ```
 

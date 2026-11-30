@@ -117,6 +117,16 @@ T["toggles the ascii graph of the flow under the cursor"] = function()
   eq(view.session.mode, "overview")
 end
 
+T["help opens a floating window that q closes"] = function()
+  view.open(fixture(), ctx())
+  local win = view.show_help()
+  eq(api.nvim_win_get_config(win).relative, "editor")
+  local text = table.concat(api.nvim_buf_get_lines(api.nvim_win_get_buf(win), 0, -1, false), "\n")
+  eq(text:find("This help", 1, true) ~= nil, true)
+  vim.api.nvim_feedkeys("q", "x", false)
+  eq(api.nvim_win_is_valid(win), false)
+end
+
 T["close removes the tab and session"] = function()
   local tabs = #api.nvim_list_tabpages()
   view.open(fixture(), ctx())

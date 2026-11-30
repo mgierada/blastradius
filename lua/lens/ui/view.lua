@@ -7,6 +7,7 @@ local info = require("lens.render.info")
 local model_mod = require("lens.model")
 local graph = require("lens.render.graph")
 local graph_data = require("lens.render.graph_data")
+local help = require("lens.render.help")
 local overview = require("lens.render.overview")
 local panel = require("lens.render.panel")
 local stack = require("lens.render.stack")
@@ -483,6 +484,47 @@ function M.toggle_viewed()
   M.render_stack()
 end
 
+---Floating help: workflow, key bindings (as configured) and legend. `q`, `<Esc>` or the help key
+---close it.
+function M.show_help()
+  local built = help.render(config.options.keymaps)
+  local buf = api.nvim_create_buf(false, true)
+  built:apply(buf, ns)
+  vim.bo[buf].bufhidden = "wipe"
+  vim.bo[buf].filetype = "lens_help"
+  local width = 0
+  for _, line in ipairs(built.lines) do
+    width = math.max(width, vim.fn.strdisplaywidth(line))
+  end
+  width = math.min(width + 2, math.floor(vim.o.columns * 0.9))
+  local height = math.min(#built.lines, math.floor(vim.o.lines * 0.85))
+  local win = api.nvim_open_win(buf, true, {
+    relative = "editor",
+    row = math.floor((vim.o.lines - height) / 2) - 1,
+    col = math.floor((vim.o.columns - width) / 2),
+    width = width,
+    height = height,
+    border = "rounded",
+    style = "minimal",
+    title = " lens help ",
+    title_pos = "center",
+  })
+  vim.wo[win].wrap = false
+  vim.wo[win].cursorline = false
+  local function close()
+    if api.nvim_win_is_valid(win) then
+      api.nvim_win_close(win, true)
+    end
+  end
+  for _, key in ipairs({ "q", "<Esc>", config.options.keymaps.help }) do
+    if key and key ~= "" then
+      vim.keymap.set("n", key, close, { buffer = buf, nowait = true, desc = "lens: close help" })
+    end
+  end
+  api.nvim_create_autocmd({ "WinLeave", "BufLeave" }, { buffer = buf, once = true, callback = close })
+  return win
+end
+
 function M.hover()
   local s = assert(M.session)
   local item = current_item()
@@ -658,6 +700,7 @@ function M.set_keymaps(buf, window)
     { keys.graph, M.open_graph, "Open graph in browser" },
     { keys.back, function() M.show_overview() end, "Back to overview" },
     { keys.ascii_graph, M.toggle_graph, "Toggle ASCII graph" },
+    { keys.help, M.show_help, "Show help" },
   }
   for _, action in ipairs(actions) do
     if action[1] and action[1] ~= "" then

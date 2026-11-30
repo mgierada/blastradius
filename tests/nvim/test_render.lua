@@ -268,4 +268,20 @@ T["graph"]["survives cycles"] = function()
   eq(table.concat(built.lines, "\n"):find("▲", 1, true) ~= nil, true)
 end
 
+
+T["help"] = MiniTest.new_set()
+
+T["help"]["lists configured keys, skips disabled ones and shows the legend"] = function()
+  local help = require("lens.render.help")
+  local keys = vim.deepcopy(config.defaults.keymaps)
+  keys.ascii_graph = "<leader>g"
+  keys.refresh = ""
+  local built = help.render(keys)
+  eq(find(built, "<leader>g") ~= nil, true)
+  eq(find(built, "Press <leader>g to see a flow") ~= nil, true)
+  eq(find(built, "Re-run the analysis"), nil)
+  eq(find(built, "Back to the overview") ~= nil, true)
+  eq(find(built, "Legend") ~= nil, true)
+end
+
 return T
