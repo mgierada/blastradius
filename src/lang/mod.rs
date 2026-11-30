@@ -92,6 +92,14 @@ pub struct Exposure {
     pub default: Option<String>,
 }
 
+/// A short identifier-like string literal.
+#[derive(Debug, Clone)]
+pub struct RawString {
+    pub text: String,
+    pub byte: usize,
+    pub line: u32,
+}
+
 /// Role of a token in change classification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TokenClass {
@@ -201,6 +209,8 @@ pub struct RawFacts {
     pub markers: Vec<RawMarker>,
     /// The file runs as a program (Python: an `if __name__ == "__main__":` block).
     pub runnable: bool,
+    /// Key-like string literals (`cfg["batch_size"]`), for linking configs to code.
+    pub strings: Vec<RawString>,
     /// Every token (leaf) of the file, classified; used to tell formatting-, docs- and
     /// name-only changes apart. Not cached.
     pub tokens: Vec<RawToken>,

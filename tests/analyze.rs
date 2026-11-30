@@ -713,3 +713,51 @@ fn interface_lists_commands_settings_make_targets_and_dependencies() {
     }
     assert!(!lines.iter().any(|l| l.contains("markers")), "{lines:#?}");
 }
+
+#[test]
+fn config_keys_link_to_schema_readers_and_their_entry_point() {
+    let repo = fixture();
+    let root = repo.path();
+    git(root, &["checkout", "-q", "main"]);
+    write(
+        root,
+        "pkg/schema.py",
+        "class TrainConfig(BaseModel):\n    batch_size: int = 1\n    warmup_epochs: int = 0\n",
+    );
+    write(
+        root,
+        "pkg/run.py",
+        "from pkg.schema import TrainConfig\n\n\ndef main(path):\n    return TrainConfig.model_validate(path)\n\n\n\
+         if __name__ == \"__main__\":\n    typer.run(main)\n",
+    );
+    commit(root, "Training runner");
+    git(root, &["checkout", "-q", "feature"]);
+    git(root, &["merge", "-q", "--no-edit", "main"]);
+    write(
+        root,
+        "configs/cycle_1.yml",
+        "batch_size: 4\nwarmup_epochs: 2\nlearning_rate: 0.1\n",
+    );
+    commit(root, "feat: cycle 1 config");
+    let report = analyze(root, &options(false)).unwrap();
+    let link = report
+        .configs
+        .iter()
+        .find(|c| c.path == "configs/cycle_1.yml")
+        .expect("config linked");
+    let reader = link
+        .readers
+        .iter()
+        .find(|r| r.qualname == "TrainConfig")
+        .expect("schema reader");
+    assert_eq!(reader.keys, vec!["batch_size", "warmup_epochs"]);
+    assert_eq!(reader.entry.as_deref(), Some("run.py (script)"));
+    let unread: Vec<&str> = link
+        .keys
+        .iter()
+        .filter(|k| !k.read)
+        .map(|k| k.key.as_str())
+        .collect();
+    assert_eq!(unread, vec!["learning_rate"]);
+    assert!(!report.side_changes.contains(&link.symbol));
+}

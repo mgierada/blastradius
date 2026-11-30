@@ -4,7 +4,8 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 
 use crate::model::{
-    Change, ChangedSymbol, Delta, Flow, FlowNode, FlowStatus, InterfaceKind, Report, Severity,
+    Change, ChangedSymbol, ConfigLink, Delta, Flow, FlowNode, FlowStatus, InterfaceKind, Report,
+    Severity,
 };
 
 const RULE_WIDTH: usize = 88;
@@ -15,6 +16,7 @@ pub fn render_overview(report: &Report) -> String {
     attention(&mut out, report);
     interface(&mut out, report);
     flows(&mut out, report);
+    configs(&mut out, report);
     side_changes(&mut out, report);
     tests(&mut out, report);
     out
@@ -36,7 +38,11 @@ fn attention(out: &mut String, report: &Report) {
             Severity::Warning => '!',
             Severity::Note => '⚑',
         };
-        let _ = writeln!(out, " {mark} {}:{}  {}", finding.path, finding.line, finding.message);
+        let _ = writeln!(
+            out,
+            " {mark} {}:{}  {}",
+            finding.path, finding.line, finding.message
+        );
     }
 }
 
@@ -60,7 +66,11 @@ fn interface(out: &mut String, report: &Report) {
             Delta::Changed => "~",
             Delta::Removed => "-",
         };
-        let detail = if change.detail.is_empty() { String::new() } else { format!("  {}", change.detail) };
+        let detail = if change.detail.is_empty() {
+            String::new()
+        } else {
+            format!("  {}", change.detail)
+        };
         let _ = writeln!(out, " {kind:<5} {delta} {}{detail}", change.name);
     }
 }
@@ -76,7 +86,13 @@ fn flows(out: &mut String, report: &Report) {
 }
 
 fn flow_block(out: &mut String, report: &Report, index: usize, flow: &Flow) {
-    let _ = writeln!(out, "\n {} {}  ({} changes)", index + 1, flow.title, flow.changes.len());
+    let _ = writeln!(
+        out,
+        "\n {} {}  ({} changes)",
+        index + 1,
+        flow.title,
+        flow.changes.len()
+    );
     for entry in &flow.entries {
         node(out, report, entry, "   ");
     }
@@ -94,9 +110,16 @@ fn node(out: &mut String, report: &Report, node: &FlowNode, indent: &str) {
         FlowStatus::Unchanged => "◦",
     };
     let file = node.path.rsplit('/').next().unwrap_or(&node.path);
-    let note = node.note.as_ref().map_or(String::new(), |n| format!("  {{{n}}}"));
+    let note = node
+        .note
+        .as_ref()
+        .map_or(String::new(), |n| format!("  {{{n}}}"));
     let repeated = if node.repeated { "  ↑ above" } else { "" };
-    let _ = writeln!(out, "{indent}{mark} {}  {file}:{}{note}{repeated}", node.label, node.line);
+    let _ = writeln!(
+        out,
+        "{indent}{mark} {}  {file}:{}{note}{repeated}",
+        node.label, node.line
+    );
     for &mentioned in &node.mentions {
         let target = &report.symbols[mentioned];
         let _ = writeln!(out, "{indent}  ⚙ mentions {}", target.path);
@@ -104,6 +127,76 @@ fn node(out: &mut String, report: &Report, node: &FlowNode, indent: &str) {
     let child_indent = format!("{indent}  ");
     for child in &node.children {
         self::node(out, report, child, &child_indent);
+    }
+}
+
+/// Config files grouped by identical readers (variants of one config read by the same code).
+fn configs(out: &mut String, report: &Report) {
+    if report.configs.is_empty() {
+        return;
+    }
+    section(
+        out,
+        "CONFIGS (changed config files and the code reading them)",
+    );
+    let mut groups: Vec<(Vec<&ConfigLink>, String)> = Vec::new();
+    for link in &report.configs {
+        let signature: String = link
+            .readers
+            .iter()
+            .map(|r| format!("{}:{};", r.path, r.qualname))
+            .collect();
+        match groups.iter_mut().find(|(_, s)| *s == signature) {
+            Some((links, _)) => links.push(link),
+            None => groups.push((vec![link], signature)),
+        }
+    }
+    for (links, _) in groups {
+        let names: Vec<&str> = links
+            .iter()
+            .map(|l| l.path.rsplit('/').next().unwrap_or(&l.path))
+            .collect();
+        let first = links[0];
+        let unread: Vec<&str> = first
+            .keys
+            .iter()
+            .filter(|k| !k.read)
+            .map(|k| k.key.as_str())
+            .collect();
+        let unread = if unread.is_empty() {
+            String::new()
+        } else {
+            format!("  (not read in this repo: {})", unread.join(", "))
+        };
+        let title = if names.len() == 1 {
+            names[0].to_string()
+        } else {
+            format!("{} files: {}", names.len(), names.join(", "))
+        };
+        let _ = writeln!(
+            out,
+            "\n ⚙ {title}  {} changed keys{unread}",
+            first.keys.len()
+        );
+        for reader in &first.readers {
+            let mark = if reader.symbol.is_some() {
+                "[mod]"
+            } else {
+                "◦"
+            };
+            let file = reader.path.rsplit('/').next().unwrap_or(&reader.path);
+            let entry = reader
+                .entry
+                .as_ref()
+                .map_or(String::new(), |e| format!("  ⇐ {e}"));
+            let _ = writeln!(
+                out,
+                "   ← {mark} {}  {file}:{}  {}{entry}",
+                reader.qualname,
+                reader.line,
+                reader.keys.join(", ")
+            );
+        }
     }
 }
 
@@ -118,8 +211,16 @@ fn side_changes(out: &mut String, report: &Report) {
         by_file.entry(&symbol.path).or_default().push(symbol);
     }
     for (path, symbols) in by_file {
-        let names: Vec<String> = symbols.iter().filter(|s| s.qualname != "<file>").map(|s| describe(s)).collect();
-        let suffix = if names.is_empty() { String::new() } else { format!("  {}", names.join(", ")) };
+        let names: Vec<String> = symbols
+            .iter()
+            .filter(|s| s.qualname != "<file>")
+            .map(|s| describe(s))
+            .collect();
+        let suffix = if names.is_empty() {
+            String::new()
+        } else {
+            format!("  {}", names.join(", "))
+        };
         let _ = writeln!(out, " {path}{suffix}");
     }
 }
@@ -131,7 +232,9 @@ fn describe(symbol: &ChangedSymbol) -> String {
         Change::Moved => ">",
         Change::Modified => "~",
     };
-    let nature = symbol.nature.map_or(String::new(), |n| format!(" ({n:?} only)").to_ascii_lowercase());
+    let nature = symbol.nature.map_or(String::new(), |n| {
+        format!(" ({n:?} only)").to_ascii_lowercase()
+    });
     format!("{mark}{}{nature}", symbol.qualname)
 }
 

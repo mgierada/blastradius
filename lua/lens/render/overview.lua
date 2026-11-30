@@ -56,6 +56,7 @@ function M.render(model)
   M.render_attention(b, report.attention or {})
   M.render_interface(b, report.interface or {})
   local flow_lines = M.render_flows(b, model, report.flows or {})
+  M.render_configs(b, report.configs or {})
   M.render_side(b, model, report.side_changes or {})
   M.render_tests(b, model)
   return b, flow_lines
@@ -151,6 +152,59 @@ function M.render_node(b, model, node, indent)
   end
   for _, child in ipairs(node.children or {}) do
     M.render_node(b, model, child, indent .. "  ")
+  end
+end
+
+---Config files grouped by identical readers, with the code reading their changed keys.
+---@param b lens.Builder
+---@param links table[]
+function M.render_configs(b, links)
+  if #links == 0 then
+    return
+  end
+  section(b, "CONFIGS  (changed config files and the code reading them)")
+  local groups = {}
+  for _, link in ipairs(links) do
+    local signature = table.concat(vim.tbl_map(function(r)
+      return r.path .. ":" .. r.qualname
+    end, link.readers), ";")
+    local group = vim.iter(groups):find(function(g)
+      return g.signature == signature
+    end)
+    if group then
+      table.insert(group.links, link)
+    else
+      table.insert(groups, { signature = signature, links = { link } })
+    end
+  end
+  for _, group in ipairs(groups) do
+    local first = group.links[1]
+    local names = vim.tbl_map(function(l)
+      return basename(l.path)
+    end, group.links)
+    local title = #names == 1 and names[1] or ("%d files: %s"):format(#names, table.concat(names, ", "))
+    local unread = vim.tbl_map(function(k)
+      return k.key
+    end, vim.tbl_filter(function(k)
+      return not k.read
+    end, first.keys))
+    b:blank()
+    b:add({
+      { " ⚙ ", "LensDim" },
+      { title, "LensPath" },
+      { ("  %d changed keys"):format(#first.keys), "LensDim" },
+      { #unread > 0 and ("  (not read in this repo: " .. table.concat(unread, ", ") .. ")") or "", "LensDim" },
+    }, { kind = "symbol", symbol = first.symbol, path = first.path, line = 1 })
+    for _, reader in ipairs(first.readers) do
+      local status = reader.symbol and STATUS.modified or STATUS.unchanged
+      b:add({
+        { "   ← " .. status[1] .. " ", status[2] },
+        { reader.qualname, reader.symbol and "LensSymbol" or "LensDim" },
+        { ("  %s:%d  "):format(basename(reader.path), reader.line), "LensDim" },
+        { table.concat(reader.keys, ", ") },
+        { reader.entry and ("  ⇐ " .. reader.entry) or "", "LensCommit" },
+      }, { kind = "config_reader", path = reader.path, line = reader.line, symbol = reader.symbol })
+    end
   end
 end
 

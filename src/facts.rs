@@ -46,6 +46,14 @@ pub struct TokenHashes {
     pub shape: u64,
 }
 
+/// A key-like string literal (e.g. a config key used as `cfg["batch_size"]`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StringLit {
+    pub text: String,
+    pub line: u32,
+    pub enclosing: Option<u32>,
+}
+
 /// A reference with its innermost enclosing symbol.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Ref {
@@ -66,6 +74,9 @@ pub struct Facts {
     /// The file runs as a program; its module-level code is an entry point.
     #[serde(default)]
     pub runnable: bool,
+    /// Key-like string literals with their enclosing symbol.
+    #[serde(default)]
+    pub strings: Vec<StringLit>,
 }
 
 impl Facts {
@@ -141,6 +152,15 @@ pub fn normalize(raw: RawFacts, source: &[u8]) -> Facts {
         imports: raw.imports,
         has_errors: raw.has_errors,
         runnable: raw.runnable,
+        strings: raw
+            .strings
+            .into_iter()
+            .map(|s| StringLit {
+                enclosing: enclosing_symbol(&raw_symbols, &parents, s.byte).map(|i| i as u32),
+                text: s.text,
+                line: s.line,
+            })
+            .collect(),
     }
 }
 

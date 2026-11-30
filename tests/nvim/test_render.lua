@@ -229,4 +229,43 @@ T["overview"]["renders attention, interface, flows, side changes and tests"] = f
   eq(find(built, " tests/test_http.py  +1 ~0 -0") ~= nil, true)
 end
 
+
+T["graph"]["draws boxes, arrows and clickable spans"] = function()
+  local graph = require("lens.render.graph")
+  local nodes = {
+    { id = "a", label = "run", status = "unchanged", path = "cli.py", line = 4 },
+    { id = "b", label = "fetch", status = "modified", symbol = 0 },
+    { id = "c", label = "get", status = "new", symbol = 3 },
+  }
+  local edges = { { from = "a", to = "b", kind = "call" }, { from = "b", to = "c", kind = "call" }, { from = "a", to = "c", kind = "reference" } }
+  local built = graph.render("flow", nodes, edges)
+  local text = table.concat(built.lines, "\n")
+  eq(text:find("│ ◦ run │", 1, true) ~= nil, true)
+  eq(text:find("│ ~ fetch │", 1, true) ~= nil, true)
+  eq(text:find("▼", 1, true) ~= nil, true)
+  eq(text:find("▽", 1, true) ~= nil, true)
+  local row = find(built, "~ fetch")
+  local col = built.lines[row]:find("fetch", 1, true)
+  eq(graph.node_at(built.items[row], col).symbol, 0)
+  eq(graph.node_at(built.items[row], 10000), nil)
+end
+
+T["graph"]["flow graph shares repeated callees and links mentioned configs"] = function()
+  local graph_data = require("lens.render.graph_data")
+  local m = model()
+  local nodes, edges = graph_data.flow(m, m.report.flows[1])
+  eq(vim.tbl_map(function(n) return n.label end, nodes), { "CLI run", "Client.load", "fetch", "lonely" })
+  eq(#edges, 3)
+  local mention = vim.tbl_filter(function(e) return e.kind == "mention" end, edges)
+  eq(#mention, 1)
+  eq(mention[1].to, "s3")
+end
+
+T["graph"]["survives cycles"] = function()
+  local graph = require("lens.render.graph")
+  local nodes = { { id = "a", label = "a" }, { id = "b", label = "b" } }
+  local built = graph.render("cycle", nodes, { { from = "a", to = "b", kind = "call" }, { from = "b", to = "a", kind = "call" } })
+  eq(table.concat(built.lines, "\n"):find("▲", 1, true) ~= nil, true)
+end
+
 return T

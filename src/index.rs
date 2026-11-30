@@ -17,7 +17,7 @@ use crate::git::Git;
 use crate::lang::{Language, Registry};
 
 /// Bump when the [`Facts`] layout or normalisation changes.
-const FACTS_VERSION: u32 = 4;
+const FACTS_VERSION: u32 = 5;
 /// Blobs read and parsed per batch, bounding memory on cold indexes of large repos.
 const BATCH_SIZE: usize = 2000;
 

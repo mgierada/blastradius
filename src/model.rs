@@ -39,7 +39,44 @@ pub struct Report {
     pub flows: Vec<Flow>,
     /// Changes on no flow and not tests (side changes, data, lock files), by symbol id.
     pub side_changes: Vec<usize>,
+    /// Changed config files and the code reading their changed keys.
+    pub configs: Vec<ConfigLink>,
     pub attention: Vec<Finding>,
+}
+
+/// A changed config file (YAML, JSON, TOML, INI, .env, CSV header) and who reads its keys.
+#[derive(Debug, Clone, Serialize)]
+pub struct ConfigLink {
+    /// The file's change node.
+    pub symbol: usize,
+    pub path: String,
+    /// Keys on changed lines.
+    pub keys: Vec<ConfigKey>,
+    /// Code reading those keys, most keys first.
+    pub readers: Vec<ConfigReader>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ConfigKey {
+    pub key: String,
+    pub delta: Delta,
+    pub line: u32,
+    /// Some code in the repository reads it.
+    pub read: bool,
+}
+
+/// A definition reading config keys: a schema class (fields), a function (parameters, string
+/// keys, attribute access).
+#[derive(Debug, Clone, Serialize)]
+pub struct ConfigReader {
+    pub path: String,
+    pub qualname: String,
+    pub line: u32,
+    /// The reader's change, when the branch changes it.
+    pub symbol: Option<usize>,
+    pub keys: Vec<String>,
+    /// Entry point (command, route, script) that reaches the reader, if any.
+    pub entry: Option<String>,
 }
 
 /// Entry points of one file and the call trees through which they reach changes.

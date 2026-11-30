@@ -64,7 +64,7 @@ pub fn build(registry: &Registry, head: &[IndexedFile]) -> CallGraph {
         .enumerate()
         .filter_map(|(file, indexed)| {
             let lang = registry.by_id(indexed.lang)?;
-            Some(file_calls(file, indexed, lang, &names))
+            Some(file_calls(file, indexed, lang, &names, head))
         })
         .flatten()
         .collect();
@@ -93,10 +93,12 @@ fn file_calls(
     indexed: &IndexedFile,
     lang: &dyn Language,
     names: &GlobalNames,
+    head: &[IndexedFile],
 ) -> Vec<(Node, Node, u32)> {
     let facts = &indexed.facts;
     let qualnames = facts.qualname_index();
     let resolver = Resolver {
+        head,
         file,
         path: &indexed.path,
         facts,
@@ -104,12 +106,20 @@ fn file_calls(
         qualnames: &qualnames,
         names,
     };
-    let calls = facts.refs.iter().filter(|r| r.is_call).filter_map(|r| {
+    // A function passed rather than called (`typer.run(main)`, `pool.submit(work)`) is a
+    // callback: it runs on behalf of the caller.
+    let callable = |node: Node| {
+        let kind = node
+            .sym
+            .map(|s| head[node.file].facts.symbols[s as usize].kind);
+        matches!(kind, Some(SymbolKind::Function | SymbolKind::Method))
+    };
+    let calls = facts.refs.iter().filter_map(|r| {
         let caller = Node {
             file,
             sym: r.enclosing,
         };
-        let callee = resolver.resolve(r)?;
+        let callee = resolver.resolve(r).filter(|&n| r.is_call || callable(n))?;
         (caller != callee).then_some((caller, callee, r.line))
     });
     let mut edges: Vec<(Node, Node, u32)> = calls.collect();
@@ -140,6 +150,7 @@ fn file_calls(
 }
 
 struct Resolver<'a> {
+    head: &'a [IndexedFile],
     file: usize,
     path: &'a str,
     facts: &'a Facts,
@@ -149,6 +160,13 @@ struct Resolver<'a> {
 }
 
 impl Resolver<'_> {
+    fn is_class(&self, node: Node) -> bool {
+        let kind = node
+            .sym
+            .map(|s| self.head[node.file].facts.symbols[s as usize].kind);
+        kind == Some(SymbolKind::Class)
+    }
+
     /// Same-file scope, explicit imports, wildcard imports, then a unique-name match for method
     /// calls (`obj.method()`), whose receiver type is unknown.
     fn resolve(&self, r: &Ref) -> Option<Node> {
@@ -179,7 +197,11 @@ impl Resolver<'_> {
             if let Some(import) = bound {
                 let module = self.lang.resolve_import(self.path, import)?;
                 let full = rest.map_or(module.clone(), |rest| format!("{module}.{rest}"));
-                return self.names.qualified.get(&full).copied();
+                // `Model.validate()` with an inherited method: the call still uses `Model`.
+                return self.names.qualified.get(&full).copied().or_else(|| {
+                    let class = self.names.qualified.get(&module).copied()?;
+                    (rest.is_some() && self.is_class(class)).then_some(class)
+                });
             }
             let wildcards = self.facts.imports.iter().filter(|i| i.local.is_none());
             let via_wildcard = wildcards

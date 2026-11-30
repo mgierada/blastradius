@@ -36,7 +36,11 @@ fn callable_exposure(symbol: &Symbol) -> Option<Exposure> {
             });
         }
         let path = first_string(args).filter(|p| p.is_empty() || p.starts_with('/'))?;
-        let path = if path.is_empty() { "/".to_string() } else { path };
+        let path = if path.is_empty() {
+            "/".to_string()
+        } else {
+            path
+        };
         ROUTE_METHODS.contains(&method).then(|| Exposure {
             kind: ExposureKind::Route,
             name: format!("{} {path}", method.to_ascii_uppercase()),

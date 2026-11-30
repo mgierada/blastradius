@@ -4,8 +4,8 @@
 use tree_sitter::Node;
 
 use crate::lang::{
-    CallArgs, CallCheck, CallTarget, Param, ParamKind, RawMarker, RawToken, Signature, SymbolKind,
-    TokenClass,
+    CallArgs, CallCheck, CallTarget, Param, ParamKind, RawMarker, RawString, RawToken, Signature,
+    SymbolKind, TokenClass,
 };
 
 /// Longest snippet kept for annotations, defaults, decorators and markers.
@@ -296,6 +296,49 @@ fn caught(node: Node, source: &[u8]) -> String {
     value.map_or("except".to_string(), |v| {
         format!("except {}", snippet(v, source))
     })
+}
+
+/// Longest string literal kept as a possible config key.
+const MAX_KEY_LEN: usize = 80;
+
+/// Plain (non-f) string literals that look like keys: `batch_size`, `model-type`, `a.b`.
+pub fn key_strings(root: Node, source: &[u8]) -> Vec<RawString> {
+    let mut strings: Vec<RawString> = Vec::new();
+    let mut stack: Vec<Node> = vec![root];
+    while let Some(node) = stack.pop() {
+        if node.kind() != "string" {
+            stack.extend(named_children(node));
+            continue;
+        }
+        let parts = named_children(node);
+        if parts.iter().any(|p| p.kind() == "interpolation") {
+            continue;
+        }
+        let content = parts.iter().find(|p| p.kind() == "string_content");
+        let Some(text) = content.and_then(|c| c.utf8_text(source).ok()) else {
+            continue;
+        };
+        if is_key_like(text) {
+            let line = node.start_position().row as u32 + 1;
+            strings.push(RawString {
+                text: text.to_string(),
+                byte: node.start_byte(),
+                line,
+            });
+        }
+    }
+    strings
+}
+
+fn is_key_like(text: &str) -> bool {
+    let starts_well = text
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_');
+    let chars_ok = text
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || "_-.".contains(c));
+    starts_well && chars_ok && (3..=MAX_KEY_LEN).contains(&text.len())
 }
 
 /// Every leaf token, classified as code, name, comment or docstring.

@@ -6,6 +6,7 @@ mod attention;
 mod callgraph;
 mod changes;
 mod cluster;
+mod config;
 mod flows;
 mod interface;
 mod links;
@@ -208,8 +209,20 @@ impl ReportParts<'_> {
         let hunks: Vec<HunkReport> = self.hunk_reports();
         let mut edges: Vec<Edge> = self.links.edges.clone();
         edges.extend(self.text_links(&symbols));
+        let configs = config::config_links(&config::ConfigContext {
+            registry: self.registry,
+            head: self.head,
+            files: self.files,
+            set: self.set,
+            symbols: &symbols,
+            hunks: &hunks,
+            graph: self.graph,
+        });
+        edges.extend(configs.edges);
         let commit_groups = self.commit_groups(&hunks);
-        let attention = attention::findings(&symbols, self.links, &hunks);
+        let mut attention = attention::findings(&symbols, self.links, &hunks);
+        attention.extend(configs.findings);
+        attention.sort_by(|a, b| (a.severity, &a.path, a.line).cmp(&(b.severity, &b.path, b.line)));
         let interface = interface::interface_changes(self.files, self.set, &symbols, &hunks);
         let flow_report = flows::flows(&flows::FlowContext {
             registry: self.registry,
@@ -220,7 +233,12 @@ impl ReportParts<'_> {
             edges: &edges,
             graph: self.graph,
         });
-        let side_changes = without_interface_files(flow_report.side_changes, &symbols, &interface);
+        let linked: HashSet<usize> = configs.links.iter().map(|c| c.symbol).collect();
+        let side_changes: Vec<usize> =
+            without_interface_files(flow_report.side_changes, &symbols, &interface)
+                .into_iter()
+                .filter(|id| !linked.contains(id))
+                .collect();
         let clusters = self.clusters(&symbols, &hunks, &edges, &commit_groups, impact_limit);
         let files = self.file_reports();
         let represented: HashSet<&str> = symbols.iter().map(|s| s.path.as_str()).collect();
@@ -267,6 +285,7 @@ impl ReportParts<'_> {
             interface,
             flows: flow_report.flows,
             side_changes,
+            configs: configs.links,
         }
     }
 

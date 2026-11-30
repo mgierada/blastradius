@@ -115,7 +115,7 @@ impl Language for Python {
     }
 
     fn version(&self) -> u32 {
-        8
+        9
     }
 
     fn matches(&self, path: &str) -> bool {
@@ -139,6 +139,7 @@ impl Language for Python {
             tokens: shape::tokens(root),
             has_errors: root.has_error(),
             runnable: is_runnable(root, source),
+            strings: shape::key_strings(root, source),
         })
     }
 

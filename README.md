@@ -12,7 +12,10 @@ flat list of files:
 3. **Flows** – how entry points (commands, routes, runnable scripts) reach the changed code,
    including the unchanged code in between, with each definition labelled new / modified /
    names-only / docs-only / formatting-only and its signature changes.
-4. **Side changes** and **tests** – everything not on a flow (data, lock files, unrelated edits).
+4. **Configs** – changed config files (YAML, JSON, TOML, INI, .env, CSV headers) linked to the
+   code reading their keys: schema fields, parameters, `cfg["key"]`, `config.key`, with the entry
+   point that reaches each reader.
+5. **Side changes** and **tests** – everything not on a flow (data, lock files, unrelated edits).
 
 Every changed definition also gets a summary (signature, calls added/removed, raise/except),
 its unchanged referrers (impact) and the commits behind it. Clusters (groups of connected
@@ -202,6 +205,7 @@ works), otherwise a read-only `lens://<sha>/<path>` buffer.
 | `i` | Toggle info window |
 | `<Tab>` | Cycle focus panel → stack → info |
 | `R` | Refresh |
+| `G` | ASCII graph in the main window: the flow under the cursor (overview), the focused definition's callers and callees, or the current cluster. `<CR>` on a box opens it; `G` again returns |
 | `gG` | Open the interactive graph of all clusters in the browser, focused on the current one |
 | `<BS>` | Back to the overview |
 | `q` | Close |
@@ -224,7 +228,7 @@ require("lens").setup({
               next_hunk = "]h", prev_hunk = "[h", next_symbol = "]s", prev_symbol = "[s",
               open_diff = "gd", open_file = "gf", hover = "K", expand = "e",
               toggle_info = "i", toggle_viewed = "x", focus = "<Tab>",
-              refresh = "R", close = "q", graph = "gG", back = "<BS>" }, -- set a key to "" to disable it
+              refresh = "R", close = "q", graph = "gG", back = "<BS>", ascii_graph = "G" }, -- set a key to "" to disable it
 })
 ```
 
@@ -291,7 +295,12 @@ to standard groups and can be overridden; see `lua/lens/highlights.lua`.
     searched backwards from the changes; entry points (commands, routes, runnable scripts, else
     top-most callers) that together reach the most changes are kept, one flow per entry file.
     Constants, types and imports used by flow code count as covered; the rest are side changes.
-13. **Why** – commits in the range, per file and per hunk (blame on added lines).
+13. **Link configs** – keys on changed lines of config files are matched, repository-wide, to
+    class fields (pydantic/dataclass schemas), parameters, string keys and attribute access.
+    Generic plain words count only as schema fields, keys read by more than 10 definitions are
+    dropped, and a key the branch removes that code still reads is reported under attention.
+    Manifests and infrastructure files (pyproject, compose) are interface changes instead.
+14. **Why** – commits in the range, per file and per hunk (blame on added lines).
 
 ### Cache
 
@@ -318,6 +327,7 @@ the top-level arrays.
 | `attention` | Findings: `kind` (`broken_call`/`dangling_import`/`dangling_reference`/`marker`), `severity` (`error`/`warning`/`note`), `path`, `line`, `message`, `symbol`. |
 | `interface` | User-facing changes: `kind` (`command`/`route`/`setting`/`make_target`/`infra`/`dependency`/`api`), `delta` (`added`/`changed`/`removed`), `name`, `detail`, `path`, `line`, `symbol`. |
 | `flows` | `title` (entry file), `entries` (call trees of `label`, `path`, `line`, `status` new/modified/moved/unchanged, `symbol`, `note`, `mentions`, `repeated`, `children`), `also` (other entries), `changes`. |
+| `configs` | Changed config files: `symbol`, `path`, `keys` (`key`, `delta`, `line`, `read`), `readers` (`path`, `qualname`, `line`, `symbol` when changed, `keys`, `entry`). |
 | `side_changes` | Symbol ids of changes on no flow (tests excluded). |
 | `unclustered_files` | Changed files not represented by any change node (rare: e.g. a file whose only change cannot be attributed). Unsupported files appear as `file`-kind symbols. |
 

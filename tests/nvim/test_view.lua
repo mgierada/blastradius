@@ -106,6 +106,17 @@ T["toggles the info window"] = function()
   eq(contains(lines("info"), "Move the cursor onto a symbol"), true)
 end
 
+T["toggles the ascii graph of the flow under the cursor"] = function()
+  view.open(fixture(), ctx())
+  view.show_overview(1)
+  view.toggle_graph()
+  eq(view.session.mode, "graph")
+  eq(contains(lines("stack"), "graph: flow 1  pkg/cli.py"), true)
+  eq(contains(lines("stack"), "◦ CLI run"), true)
+  view.toggle_graph()
+  eq(view.session.mode, "overview")
+end
+
 T["close removes the tab and session"] = function()
   local tabs = #api.nvim_list_tabpages()
   view.open(fixture(), ctx())

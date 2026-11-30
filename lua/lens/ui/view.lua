@@ -5,6 +5,8 @@ local files = require("lens.ui.files")
 local git = require("lens.git")
 local info = require("lens.render.info")
 local model_mod = require("lens.model")
+local graph = require("lens.render.graph")
+local graph_data = require("lens.render.graph_data")
 local overview = require("lens.render.overview")
 local panel = require("lens.render.panel")
 local stack = require("lens.render.stack")
@@ -187,6 +189,10 @@ function M.render_stack()
   local read_file = function(path)
     return read_head_file(s, path)
   end
+  if s.mode == "graph" and s.graph then
+    apply(s, "stack", graph.render(s.graph.title, s.graph.nodes, s.graph.edges))
+    return
+  end
   if s.mode == "overview" then
     local built, flow_lines = overview.render(s.model)
     s.flow_lines = flow_lines
@@ -217,6 +223,70 @@ function M.show_overview(flow)
     end)
   end
   M.render_info(nil)
+end
+
+---What the graph should show for the current view: the flow under the cursor (overview), the
+---focused symbol's neighbourhood, or the current cluster.
+---@param s lens.Session
+---@return { title: string, nodes: lens.GraphNode[], edges: lens.GraphEdge[] }|nil
+local function graph_for_view(s)
+  local model = s.model
+  if s.mode == "symbol" and s.focus then
+    local nodes, edges = graph_data.symbol(model, s.focus)
+    return { title = "graph: " .. model:symbol_name(s.focus) .. "  (callers → it → what it uses)", nodes = nodes, edges = edges }
+  end
+  if s.mode == "cluster" then
+    local cluster = model:cluster(s.current)
+    if cluster then
+      local nodes, edges = graph_data.cluster(model, cluster)
+      return { title = "graph: cluster " .. cluster.title, nodes = nodes, edges = edges }
+    end
+    return nil
+  end
+  local flows = model.report.flows or {}
+  local line = api.nvim_win_get_cursor(s.wins.stack)[1]
+  local index = 1
+  for l = line, 1, -1 do
+    local item = s.items.stack and s.items.stack[l]
+    if item and item.kind == "flow" then
+      index = item.flow
+      break
+    end
+  end
+  local flow = flows[index]
+  if not flow then
+    return nil
+  end
+  local nodes, edges = graph_data.flow(model, flow)
+  return { title = ("graph: flow %d  %s"):format(index, flow.title), nodes = nodes, edges = edges }
+end
+
+---Toggle the ASCII graph of the current view in the main window.
+function M.toggle_graph()
+  local s = assert(M.session)
+  if s.mode == "graph" then
+    local previous = s.graph_return or { mode = "overview" }
+    s.mode, s.focus, s.current = previous.mode, previous.focus, previous.current or s.current
+    M.render_stack()
+    M.render_panel()
+    pcall(api.nvim_win_set_cursor, s.wins.stack, { previous.line or 1, 0 })
+    return
+  end
+  local view = graph_for_view(s)
+  if not view then
+    vim.notify("lens: no flow, cluster or symbol to draw here", vim.log.levels.INFO)
+    return
+  end
+  s.graph_return = {
+    mode = s.mode,
+    focus = s.focus,
+    current = s.current,
+    line = api.nvim_win_get_cursor(s.wins.stack)[1],
+  }
+  s.graph = view
+  s.mode = "graph"
+  M.render_stack()
+  api.nvim_win_set_cursor(s.wins.stack, { 1, 0 })
 end
 
 ---Show one changed symbol: its summary, relations and every hunk touching it.
@@ -485,11 +555,20 @@ function M.select()
   if not item then
     return
   end
+  if item.kind == "graph" then
+    local node = graph.node_at(item, api.nvim_win_get_cursor(0)[2])
+    if node and node.symbol then
+      M.show_symbol(node.symbol)
+    elseif node and node.path then
+      files.open(s.ctx, node.path, node.line or 1)
+    end
+    return
+  end
   if item.kind == "overview" then
     M.show_overview()
   elseif item.kind == "flow" then
     M.show_overview(item.flow)
-  elseif vim.tbl_contains({ "finding", "interface", "flow_node" }, item.kind) or (item.kind == "symbol" and s.mode == "overview") then
+  elseif vim.tbl_contains({ "finding", "interface", "flow_node", "config_reader" }, item.kind) or (item.kind == "symbol" and s.mode == "overview") then
     if item.symbol then
       M.show_symbol(item.symbol)
       api.nvim_set_current_win(s.wins.stack)
@@ -578,6 +657,7 @@ function M.set_keymaps(buf, window)
     { keys.close, M.close, "Close lens" },
     { keys.graph, M.open_graph, "Open graph in browser" },
     { keys.back, function() M.show_overview() end, "Back to overview" },
+    { keys.ascii_graph, M.toggle_graph, "Toggle ASCII graph" },
   }
   for _, action in ipairs(actions) do
     if action[1] and action[1] ~= "" then
@@ -596,8 +676,10 @@ local function set_autocmds(s)
       buffer = s.bufs[name],
       callback = function()
         local item = current_item()
-        if item and item.symbol and item.symbol ~= s.info_symbol then
-          M.render_info(item.symbol)
+        local node = graph.node_at(item, api.nvim_win_get_cursor(0)[2])
+        local symbol = node and node.symbol or (item and item.symbol)
+        if symbol and symbol ~= s.info_symbol then
+          M.render_info(symbol)
         end
       end,
     })
