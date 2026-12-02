@@ -20,3 +20,7 @@ end, { desc = "Re-run the lens analysis" })
 vim.api.nvim_create_user_command("LensClose", function()
   require("lens").close()
 end, { desc = "Close the lens review tab" })
+
+vim.api.nvim_create_user_command("LensInstall", function()
+  require("lens.install").run()
+end, { desc = "Install the lens binary matching this plugin (download, or build with cargo)" })

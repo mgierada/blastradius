@@ -8,17 +8,27 @@ local function plugin_root()
   return vim.fn.fnamemodify(source, ":p:h:h:h")
 end
 
----Locate the binary: configured path, this checkout's release build, then PATH.
----A plugin-local build wins over PATH because unrelated tools are also called `lens`.
+---JSON report layout this plugin understands (the CLI's `schema_version`).
+M.SCHEMA_VERSION = 1
+
+---Locate the binary: configured path, then the newest of the downloaded (`bin/lens`) and locally
+---built (`target/release/lens`) binaries in this checkout, then PATH. Plugin-local binaries win
+---over PATH because unrelated tools are also called `lens`.
 ---@param cmd string|nil
 ---@return string|nil
 function M.find_binary(cmd)
   if cmd then
     return cmd
   end
-  local built = plugin_root() .. "/target/release/lens"
-  if vim.uv.fs_stat(built) then
-    return built
+  local newest, newest_time = nil, -1
+  for _, candidate in ipairs({ plugin_root() .. "/bin/lens", plugin_root() .. "/target/release/lens" }) do
+    local stat = vim.uv.fs_stat(candidate)
+    if stat and stat.mtime.sec > newest_time then
+      newest, newest_time = candidate, stat.mtime.sec
+    end
+  end
+  if newest then
+    return newest
   end
   if vim.fn.executable("lens") == 1 then
     return "lens"

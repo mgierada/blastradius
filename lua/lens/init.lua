@@ -19,6 +19,26 @@ local function notify(message, level)
   vim.notify("lens: " .. message, level or vim.log.levels.INFO)
 end
 
+---Binaries already version-checked this session.
+local checked = {}
+
+---Warn (once per binary) when the binary was built from another version than this plugin.
+---@param binary string
+local function check_version(binary)
+  if checked[binary] then
+    return
+  end
+  checked[binary] = true
+  local install = require("lens.install")
+  local expected, actual = install.version(), install.binary_version(binary)
+  if expected and actual ~= expected then
+    notify(
+      ("binary %s reports version %s, plugin is %s; run :LensInstall"):format(binary, tostring(actual), expected),
+      vim.log.levels.WARN
+    )
+  end
+end
+
 ---Run the CLI for `range` in `repo`, calling `on_report` with the decoded report.
 ---@param repo string
 ---@param range string
@@ -26,13 +46,24 @@ end
 local function analyze(repo, range, on_report)
   local binary = runner.find_binary(config.options.cmd)
   if not binary then
-    notify("binary not found; run `cargo build --release` in the plugin dir or set `cmd`", vim.log.levels.ERROR)
+    notify("binary not found; run :LensInstall (or set `cmd`)", vim.log.levels.ERROR)
     return
   end
+  check_version(binary)
   notify("analysing " .. range .. " …")
   runner.run(runner.command(binary, range, repo, config.options.args), function(err, report, json)
     if err or not report then
       notify(err or "no report", vim.log.levels.ERROR)
+      return
+    end
+    if report.schema_version ~= runner.SCHEMA_VERSION then
+      notify(
+        ("report format %s is not supported by this plugin (expects %d); run :LensInstall"):format(
+          tostring(report.schema_version),
+          runner.SCHEMA_VERSION
+        ),
+        vim.log.levels.ERROR
+      )
       return
     end
     on_report(report, json)
