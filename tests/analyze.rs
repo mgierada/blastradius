@@ -4,8 +4,10 @@ use std::path::Path;
 use std::process::Command;
 
 use globset::GlobSet;
-use lens::analysis::{AnalyzeOptions, analyze};
-use lens::model::{CallCheck, Change, ChangeNature, ChangedSymbol, Cluster, EdgeKind, Report};
+use review_lens::analysis::{AnalyzeOptions, analyze};
+use review_lens::model::{
+    CallCheck, Change, ChangeNature, ChangedSymbol, Cluster, EdgeKind, Report,
+};
 use tempfile::TempDir;
 
 fn git(dir: &Path, args: &[&str]) {
@@ -540,12 +542,14 @@ fn graph_page_embeds_the_report_safely() {
     );
     commit(root, "Tricky string");
     let report = analyze(root, &options(false)).unwrap();
-    let page = lens::html::render_graph(&report, Some(1)).unwrap();
+    let page = review_lens::html::render_graph(&report, Some(1)).unwrap();
     assert!(page.contains("const FOCUS = 1;"));
     assert!(!page.contains("/*LENS_REPORT*/"));
     assert_eq!(
         page.matches("</script>").count(),
-        lens::html::GRAPH_TEMPLATE.matches("</script>").count()
+        review_lens::html::GRAPH_TEMPLATE
+            .matches("</script>")
+            .count()
     );
 }
 

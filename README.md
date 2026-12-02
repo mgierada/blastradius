@@ -388,3 +388,7 @@ cargo clippy --all-targets
 ```
 
 End-to-end tests (`tests/analyze.rs`) build throwaway git repositories and run the full analysis.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

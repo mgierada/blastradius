@@ -7,8 +7,8 @@ use anyhow::{Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
 use globset::{Glob, GlobSet, GlobSetBuilder};
 
-use lens::analysis::{AnalyzeOptions, analyze};
-use lens::render::render_text;
+use review_lens::analysis::{AnalyzeOptions, analyze};
+use review_lens::render::render_text;
 
 /// Vendored or generated trees that are never worth indexing.
 const DEFAULT_EXCLUDES: [&str; 6] = [
@@ -110,7 +110,7 @@ fn main() -> Result<()> {
         Format::Text => render_text(&report, !args.no_diff, args.clusters),
         Format::Json if args.pretty => serde_json::to_string_pretty(&report)?,
         Format::Json => serde_json::to_string(&report)?,
-        Format::Html => lens::html::render_graph(&report, None)?,
+        Format::Html => review_lens::html::render_graph(&report, None)?,
     };
     let mut stdout = std::io::stdout().lock();
     match writeln!(stdout, "{output}") {
