@@ -24,19 +24,23 @@ changes) remain available as a secondary view.
 Currently supported language: **Python**. The analysis core is language-agnostic; see
 [Adding a language](#adding-a-language).
 
-## Build
+## Install
 
-Requires Rust (stable) and `git` on `PATH`.
+Supported platforms: macOS and Linux, arm64 and x86_64. Requires `git` on `PATH`.
+
+**CLI**, from crates.io (needs a Rust toolchain):
 
 ```sh
-cargo build --release
-# binary: target/release/lens
+cargo install lens
 ```
 
-Optionally put it on your `PATH`:
+or download a prebuilt binary (`lens-vX.Y.Z-<target>.tar.gz`, with a `.sha256` checksum) from
+[GitHub Releases](https://github.com/mgierada/lens/releases).
+
+**From source:**
 
 ```sh
-cargo install --path .
+cargo build --release   # binary: target/release/lens
 ```
 
 ## Usage
@@ -137,22 +141,29 @@ code names. With `--clusters`, symbol markers are `+` added, `-` deleted, `~` mo
 
 ## Neovim plugin
 
-Requires Neovim 0.10+. No plugin dependencies; [diffview.nvim](https://github.com/sindrets/diffview.nvim)
+Requires Neovim 0.10+ on macOS or Linux. No plugin dependencies; [diffview.nvim](https://github.com/sindrets/diffview.nvim)
 is used for side-by-side diffs when installed.
 
 ### Install (lazy.nvim)
 
 ```lua
 {
-  "lens", -- or your git URL
-  dir = "~/00_code/lens", -- local checkout
-  build = "cargo build --release",
-  cmd = { "Lens", "LensRefresh", "LensClose" },
+  "mgierada/lens",
+  build = function() require("lens.install").run() end,
+  cmd = { "Lens", "LensRefresh", "LensClose", "LensInstall" },
   opts = {},
 }
 ```
 
-The plugin uses, in order: `opts.cmd`, the checkout's `target/release/lens`, then `lens` on `PATH`.
+The build step downloads the release binary matching the plugin's version for your platform
+(macOS / Linux, arm64 / x86_64), verifies its SHA-256 checksum and puts it in the plugin's `bin/`.
+Without a matching release (e.g. tracking a commit between releases), or when the download fails,
+it builds from source with `cargo` instead. Run `:LensInstall` to repeat this at any time, and
+`:checkhealth lens` to check the setup.
+
+The plugin uses, in order: `opts.cmd`, the newest of the plugin's `bin/lens` and
+`target/release/lens`, then `lens` on `PATH`. It warns when the binary's version differs from the
+plugin's, and refuses reports in a format it does not understand.
 
 ### Commands
 
@@ -161,6 +172,7 @@ The plugin uses, in order: `opts.cmd`, the checkout's `target/release/lens`, the
 | `:Lens [range]` | Open a review tab for the repository of the current working directory. `range` takes the same forms as the CLI (`main..feature`, `main`, …) and completes branch names. Without it, `opts.base` or the detected default branch (`origin/HEAD`, `main`, `master`) is compared with `HEAD`. |
 | `:LensRefresh` | Re-run the analysis (viewed marks are kept). |
 | `:LensClose` | Close the review tab. |
+| `:LensInstall` | Install the binary matching the plugin (download, or build with cargo). |
 
 ### Layout
 
@@ -352,6 +364,20 @@ Implement the `Language` trait (`src/lang/mod.rs`) and register it in `Registry:
 - optionally `scope_candidates` and `is_test_path`.
 
 Bump `version()` whenever extraction output changes so cached facts are invalidated.
+
+## Releasing
+
+One version covers the crate, the binaries and the plugin (`version` in `Cargo.toml`).
+
+1. Bump `version` in `Cargo.toml` (and `Cargo.lock` via `cargo build`), commit.
+2. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
+
+`.github/workflows/release.yml` then checks the tag matches `Cargo.toml`, builds
+`aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-musl` and
+`aarch64-unknown-linux-musl` (statically linked), publishes a GitHub Release with the tarballs,
+`.sha256` files and `checksums.txt`, and runs `cargo publish` (needs the `CARGO_REGISTRY_TOKEN`
+repository secret). `.github/workflows/ci.yml` runs formatting, clippy, the Rust tests and the
+Neovim plugin tests on every push to `main` and every pull request.
 
 ## Development
 

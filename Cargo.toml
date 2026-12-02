@@ -2,6 +2,21 @@
 name = "lens"
 version = "0.1.0"
 edition = "2024"
+description = "Structure-aware branch comparison for code review: findings, interface changes and call flows"
+repository = "https://github.com/mgierada/lens"
+readme = "README.md"
+keywords = ["code-review", "git", "diff", "tree-sitter", "neovim"]
+categories = ["command-line-utilities", "development-tools"]
+# TODO: set `license` (e.g. "MIT" or "Apache-2.0") and add the LICENSE file; crates.io
+# rejects publishing without one.
+# The Neovim plugin and tests are not part of the crate; the graph template is (include_str!).
+include = [
+  "src/**/*",
+  "assets/graph.html",
+  "Cargo.toml",
+  "Cargo.lock",
+  "README.md",
+]
 
 [dependencies]
 aho-corasick = "1.1.5"
