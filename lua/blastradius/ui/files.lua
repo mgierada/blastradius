@@ -1,6 +1,6 @@
 ---Opening files at a revision: real files when the revision is checked out, read-only
----`lens://<sha>/<path>` buffers otherwise.
-local git = require("lens.git")
+---`blast://<sha>/<path>` buffers otherwise.
+local git = require("blastradius.git")
 
 local M = {}
 
@@ -12,7 +12,7 @@ local SHORT_SHA = 8
 ---@param path string
 ---@return integer|nil buf, string|nil err
 function M.revision_buffer(repo, rev, path)
-  local name = ("lens://%s/%s"):format(rev:sub(1, SHORT_SHA), path)
+  local name = ("blast://%s/%s"):format(rev:sub(1, SHORT_SHA), path)
   local existing = vim.fn.bufnr(name)
   if existing ~= -1 then
     return existing, nil
@@ -38,7 +38,7 @@ end
 ---@return integer
 function M.empty_buffer(label)
   local buf = vim.api.nvim_create_buf(false, true)
-  pcall(vim.api.nvim_buf_set_name, buf, "lens://" .. label)
+  pcall(vim.api.nvim_buf_set_name, buf, "blast://" .. label)
   vim.bo[buf].modifiable = false
   vim.bo[buf].bufhidden = "wipe"
   return buf
@@ -66,7 +66,7 @@ function M.open(ctx, path, line)
     buf, err = M.revision_buffer(ctx.repo, ctx.head_sha, path)
   end
   if not buf then
-    vim.notify("lens: cannot open " .. path .. ": " .. (err or "?"), vim.log.levels.ERROR)
+    vim.notify("blastradius: cannot open " .. path .. ": " .. (err or "?"), vim.log.levels.ERROR)
     return
   end
   if vim.fn.tabpagenr("$") > 1 then

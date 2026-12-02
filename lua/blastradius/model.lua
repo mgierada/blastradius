@@ -1,5 +1,5 @@
 ---Indexed view over a decoded report. Ids are the report's 0-based indices.
----@class lens.Model
+---@class blastradius.Model
 ---@field report table
 ---@field edges_out table<integer, table[]>
 ---@field edges_in table<integer, table[]>
@@ -15,7 +15,7 @@ Model.__index = Model
 local M = {}
 
 ---@param report table
----@return lens.Model
+---@return blastradius.Model
 function M.new(report)
   local self = setmetatable({
     report = report,

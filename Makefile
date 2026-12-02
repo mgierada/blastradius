@@ -9,7 +9,7 @@ test-rust:
 	cargo test
 
 # Needs mini.nvim: MINI_PATH, ./deps/mini.nvim or lazy.nvim's install dir.
-# The end-to-end case uses target/release/lens and is skipped when it is not built.
+# The end-to-end case uses target/release/blast and is skipped when it is not built.
 test-lua: build
 	nvim --headless --noplugin -u tests/nvim/minimal_init.lua \
 		-c "lua MiniTest.run({ collect = { find_files = function() return vim.fn.globpath('tests/nvim', 'test_*.lua', true, true) end } })"

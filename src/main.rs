@@ -1,4 +1,4 @@
-//! `lens` command-line entry point.
+//! `blast` command-line entry point.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -7,8 +7,8 @@ use anyhow::{Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
 use globset::{Glob, GlobSet, GlobSetBuilder};
 
-use review_lens::analysis::{AnalyzeOptions, analyze};
-use review_lens::render::render_text;
+use blastradius::analysis::{AnalyzeOptions, analyze};
+use blastradius::render::render_text;
 
 /// Vendored or generated trees that are never worth indexing.
 const DEFAULT_EXCLUDES: [&str; 6] = [
@@ -22,7 +22,7 @@ const DEFAULT_EXCLUDES: [&str; 6] = [
 
 #[derive(Parser)]
 #[command(
-    name = "lens",
+    name = "blast",
     version,
     about = "Structure-aware branch comparison for code review"
 )]
@@ -67,7 +67,7 @@ struct AnalyzeArgs {
     /// Skip files larger than this many bytes.
     #[arg(long, default_value_t = 1_000_000)]
     max_file_size: u64,
-    /// Do not read or write the index cache in .git/lens.
+    /// Do not read or write the index cache in .git/blastradius.
     #[arg(long)]
     no_cache: bool,
     /// Skip per-hunk blame (faster on huge diffs).
@@ -110,7 +110,7 @@ fn main() -> Result<()> {
         Format::Text => render_text(&report, !args.no_diff, args.clusters),
         Format::Json if args.pretty => serde_json::to_string_pretty(&report)?,
         Format::Json => serde_json::to_string(&report)?,
-        Format::Html => review_lens::html::render_graph(&report, None)?,
+        Format::Html => blastradius::html::render_graph(&report, None)?,
     };
     let mut stdout = std::io::stdout().lock();
     match writeln!(stdout, "{output}") {

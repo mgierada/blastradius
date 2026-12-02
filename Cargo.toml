@@ -1,9 +1,9 @@
 [package]
-name = "review-lens"
+name = "blastradius"
 version = "0.1.0"
 edition = "2024"
 description = "Structure-aware branch comparison for code review: findings, interface changes and call flows"
-repository = "https://github.com/mgierada/lens"
+repository = "https://github.com/mgierada/blastradius"
 readme = "README.md"
 keywords = ["code-review", "git", "diff", "tree-sitter", "neovim"]
 categories = ["command-line-utilities", "development-tools"]
@@ -16,6 +16,10 @@ include = [
   "/README.md",
   "/LICENSE",
 ]
+
+[[bin]]
+name = "blast"
+path = "src/main.rs"
 
 [dependencies]
 aho-corasick = "1.1.5"

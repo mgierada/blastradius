@@ -1,32 +1,32 @@
 ---Review session: tab layout (panel | stack / info), state and user actions.
-local config = require("lens.config")
-local diff = require("lens.ui.diff")
-local files = require("lens.ui.files")
-local git = require("lens.git")
-local info = require("lens.render.info")
-local model_mod = require("lens.model")
-local graph = require("lens.render.graph")
-local graph_data = require("lens.render.graph_data")
-local help = require("lens.render.help")
-local overview = require("lens.render.overview")
-local panel = require("lens.render.panel")
-local stack = require("lens.render.stack")
+local config = require("blastradius.config")
+local diff = require("blastradius.ui.diff")
+local files = require("blastradius.ui.files")
+local git = require("blastradius.git")
+local info = require("blastradius.render.info")
+local model_mod = require("blastradius.model")
+local graph = require("blastradius.render.graph")
+local graph_data = require("blastradius.render.graph_data")
+local help = require("blastradius.render.help")
+local overview = require("blastradius.render.overview")
+local panel = require("blastradius.render.panel")
+local stack = require("blastradius.render.stack")
 
 local api = vim.api
 local M = {}
-local ns = api.nvim_create_namespace("lens")
-local group = api.nvim_create_augroup("lens", { clear = true })
+local ns = api.nvim_create_namespace("blastradius")
+local group = api.nvim_create_augroup("blastradius", { clear = true })
 
----@class lens.Context
+---@class blastradius.Context
 ---@field repo string
 ---@field range string
 ---@field merge_base string
 ---@field head_sha string
 ---@field head_checked_out boolean
 
----@class lens.Session
----@field model lens.Model
----@field ctx lens.Context
+---@class blastradius.Session
+---@field model blastradius.Model
+---@field ctx blastradius.Context
 ---@field tab integer
 ---@field bufs table<string, integer>
 ---@field wins table<string, integer>
@@ -42,13 +42,13 @@ local group = api.nvim_create_augroup("lens", { clear = true })
 ---@field file_cache table<string, string[]|false>
 ---@field json string|nil raw report JSON from the CLI
 
----@type lens.Session|nil
+---@type blastradius.Session|nil
 M.session = nil
 
 ---@param report table
 ---@param repo string
 ---@param range string
----@return lens.Context
+---@return blastradius.Context
 function M.context(report, repo, range)
   return {
     repo = repo,
@@ -67,7 +67,7 @@ local function stable_key(symbol)
 end
 
 ---Translate a stable-key set into a set of current symbol ids.
----@param s lens.Session
+---@param s blastradius.Session
 ---@param keys table<string, boolean>
 ---@return table<integer, boolean>
 local function ids_from_keys(s, keys)
@@ -85,7 +85,7 @@ end
 ---@return integer
 local function make_buffer(name, filetype)
   local buf = api.nvim_create_buf(false, true)
-  pcall(api.nvim_buf_set_name, buf, "lens://" .. name)
+  pcall(api.nvim_buf_set_name, buf, "blast://" .. name)
   vim.bo[buf].filetype = filetype
   vim.bo[buf].bufhidden = "wipe"
   vim.bo[buf].swapfile = false
@@ -107,7 +107,7 @@ local function style_window(win, cursorline)
   wo.cursorline = cursorline
 end
 
----@param s lens.Session
+---@param s blastradius.Session
 local function open_info_window(s)
   local height = config.options.info.height
   s.wins.info = api.nvim_open_win(s.bufs.info, false, { split = "below", win = s.wins.stack, height = height })
@@ -115,15 +115,15 @@ local function open_info_window(s)
   vim.wo[s.wins.info].winfixheight = true
 end
 
----@param s lens.Session
+---@param s blastradius.Session
 local function create_layout(s)
   vim.cmd("tabnew")
   s.tab = api.nvim_get_current_tabpage()
   local placeholder = api.nvim_get_current_buf()
   s.bufs = {
-    panel = make_buffer("panel", "lens_panel"),
-    stack = make_buffer("stack", "lens_stack"),
-    info = make_buffer("info", "lens_info"),
+    panel = make_buffer("panel", "blastradius_panel"),
+    stack = make_buffer("stack", "blastradius_stack"),
+    info = make_buffer("info", "blastradius_info"),
   }
   s.wins = { stack = api.nvim_get_current_win() }
   api.nvim_win_set_buf(s.wins.stack, s.bufs.stack)
@@ -140,7 +140,7 @@ local function create_layout(s)
   end
 end
 
----@param s lens.Session
+---@param s blastradius.Session
 ---@param name string
 ---@return boolean
 local function window_open(s, name)
@@ -150,9 +150,9 @@ end
 -- Rendering ----------------------------------------------------------------------------------
 
 ---Apply a builder, keeping the cursor line of windows showing the buffer.
----@param s lens.Session
+---@param s blastradius.Session
 ---@param name string
----@param built lens.Builder
+---@param built blastradius.Builder
 local function apply(s, name, built)
   local cursor = window_open(s, name) and api.nvim_win_get_cursor(s.wins[name]) or nil
   built:apply(s.bufs[name], ns)
@@ -163,7 +163,7 @@ local function apply(s, name, built)
   end
 end
 
----@param s lens.Session
+---@param s blastradius.Session
 ---@param path string
 ---@return string[]|nil
 local function read_head_file(s, path)
@@ -228,8 +228,8 @@ end
 
 ---What the graph should show for the current view: the flow under the cursor (overview), the
 ---focused symbol's neighbourhood, or the current cluster.
----@param s lens.Session
----@return { title: string, nodes: lens.GraphNode[], edges: lens.GraphEdge[] }|nil
+---@param s blastradius.Session
+---@return { title: string, nodes: blastradius.GraphNode[], edges: blastradius.GraphEdge[] }|nil
 local function graph_for_view(s)
   local model = s.model
   if s.mode == "symbol" and s.focus then
@@ -275,7 +275,7 @@ function M.toggle_graph()
   end
   local view = graph_for_view(s)
   if not view then
-    vim.notify("lens: no flow, cluster or symbol to draw here", vim.log.levels.INFO)
+    vim.notify("blastradius: no flow, cluster or symbol to draw here", vim.log.levels.INFO)
     return
   end
   s.graph_return = {
@@ -313,8 +313,8 @@ end
 
 -- Cursor helpers -----------------------------------------------------------------------------
 
----Name of the lens window holding the cursor, if any.
----@param s lens.Session
+---Name of the blastradius window holding the cursor, if any.
+---@param s blastradius.Session
 ---@return string|nil
 local function focused(s)
   local win = api.nvim_get_current_win()
@@ -326,7 +326,7 @@ local function focused(s)
   return nil
 end
 
----Item under the cursor in the focused lens window.
+---Item under the cursor in the focused blastradius window.
 ---@return table|nil item, string|nil window
 local function current_item()
   local s = M.session
@@ -339,7 +339,7 @@ local function current_item()
 end
 
 ---Move the stack cursor to the header of `symbol`.
----@param s lens.Session
+---@param s blastradius.Session
 ---@param symbol integer
 local function focus_symbol(s, symbol)
   for line, item in pairs(s.items.stack or {}) do
@@ -427,7 +427,7 @@ function M.open_diff()
   local path, line = item_location()
   local file = path and s.model.files_by_path[path]
   if not file then
-    vim.notify("lens: nothing to diff here", vim.log.levels.INFO)
+    vim.notify("blastradius: nothing to diff here", vim.log.levels.INFO)
     return
   end
   diff.open(s.ctx, file, line, config.options.diff_tool)
@@ -451,7 +451,7 @@ function M.toggle_expand()
   end
   local symbol = s.model:symbol(item.symbol)
   if not symbol.head then
-    vim.notify("lens: deleted symbols have no head body to expand", vim.log.levels.INFO)
+    vim.notify("blastradius: deleted symbols have no head body to expand", vim.log.levels.INFO)
     return
   end
   local key = stable_key(symbol)
@@ -491,7 +491,7 @@ function M.show_help()
   local buf = api.nvim_create_buf(false, true)
   built:apply(buf, ns)
   vim.bo[buf].bufhidden = "wipe"
-  vim.bo[buf].filetype = "lens_help"
+  vim.bo[buf].filetype = "blastradius_help"
   local width = 0
   for _, line in ipairs(built.lines) do
     width = math.max(width, vim.fn.strdisplaywidth(line))
@@ -506,7 +506,7 @@ function M.show_help()
     height = height,
     border = "rounded",
     style = "minimal",
-    title = " lens help ",
+    title = " blastradius help ",
     title_pos = "center",
   })
   vim.wo[win].wrap = false
@@ -518,7 +518,7 @@ function M.show_help()
   end
   for _, key in ipairs({ "q", "<Esc>", config.options.keymaps.help }) do
     if key and key ~= "" then
-      vim.keymap.set("n", key, close, { buffer = buf, nowait = true, desc = "lens: close help" })
+      vim.keymap.set("n", key, close, { buffer = buf, nowait = true, desc = "blastradius: close help" })
     end
   end
   api.nvim_create_autocmd({ "WinLeave", "BufLeave" }, { buffer = buf, once = true, callback = close })
@@ -568,7 +568,7 @@ function M.toggle_info()
   end
   -- The info buffer is wiped with its window; recreate it.
   if not api.nvim_buf_is_valid(s.bufs.info) then
-    s.bufs.info = make_buffer("info", "lens_info")
+    s.bufs.info = make_buffer("info", "blastradius_info")
     M.set_keymaps(s.bufs.info, "info")
   end
   open_info_window(s)
@@ -641,7 +641,7 @@ end
 ---Open the interactive graph in the browser, focused on the current cluster.
 function M.open_graph()
   local s = assert(M.session)
-  require("lens.graph").open(s.json or vim.json.encode(s.model.report), s.current)
+  require("blastradius.graph").open(s.json or vim.json.encode(s.model.report), s.current)
 end
 
 ---Replace the report (after a refresh), keeping viewed marks and the current position.
@@ -695,8 +695,8 @@ function M.set_keymaps(buf, window)
     { keys.toggle_info, M.toggle_info, "Toggle info panel" },
     { keys.toggle_viewed, M.toggle_viewed, "Toggle viewed" },
     { keys.focus, M.cycle_focus, "Cycle focus" },
-    { keys.refresh, function() require("lens").refresh() end, "Refresh analysis" },
-    { keys.close, M.close, "Close lens" },
+    { keys.refresh, function() require("blastradius").refresh() end, "Refresh analysis" },
+    { keys.close, M.close, "Close blastradius" },
     { keys.graph, M.open_graph, "Open graph in browser" },
     { keys.back, function() M.show_overview() end, "Back to overview" },
     { keys.ascii_graph, M.toggle_graph, "Toggle ASCII graph" },
@@ -704,13 +704,13 @@ function M.set_keymaps(buf, window)
   }
   for _, action in ipairs(actions) do
     if action[1] and action[1] ~= "" then
-      vim.keymap.set("n", action[1], action[2], { buffer = buf, nowait = true, desc = "lens: " .. action[3] })
+      vim.keymap.set("n", action[1], action[2], { buffer = buf, nowait = true, desc = "blastradius: " .. action[3] })
     end
   end
-  vim.b[buf].lens_window = window
+  vim.b[buf].blastradius_window = window
 end
 
----@param s lens.Session
+---@param s blastradius.Session
 local function set_autocmds(s)
   api.nvim_clear_autocmds({ group = group })
   for _, name in ipairs({ "panel", "stack" }) do
@@ -739,10 +739,10 @@ end
 
 ---Open a review tab for a report.
 ---@param report table
----@param ctx lens.Context
+---@param ctx blastradius.Context
 function M.open(report, ctx, json)
   M.close()
-  ---@type lens.Session
+  ---@type blastradius.Session
   local s = {
     model = model_mod.new(report),
     ctx = ctx,

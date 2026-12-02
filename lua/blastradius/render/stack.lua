@@ -1,47 +1,47 @@
 ---Main view: every hunk of one cluster, grouped by symbol in review order.
-local builder = require("lens.render.builder")
-local hl = require("lens.highlights")
-local summary = require("lens.render.summary")
-local syntax = require("lens.render.syntax")
+local builder = require("blastradius.render.builder")
+local hl = require("blastradius.highlights")
+local summary = require("blastradius.render.summary")
+local syntax = require("blastradius.render.syntax")
 
 local M = {}
 
 local SHORT_SHA = 8
 local PREFIX = { added = "+", removed = "-", context = " " }
-local LINE_GROUP = { added = "LensAdd", removed = "LensDelete" }
+local LINE_GROUP = { added = "BlastAdd", removed = "BlastDelete" }
 
----@class lens.StackState
+---@class blastradius.StackState
 ---@field expanded table<integer, boolean> symbols shown as their full body
 ---@field viewed table<integer, boolean>
 
----@alias lens.ReadFile fun(path: string): string[]|nil
+---@alias blastradius.ReadFile fun(path: string): string[]|nil
 
----@param model lens.Model
+---@param model blastradius.Model
 ---@param cluster_id integer
----@param state lens.StackState
+---@param state blastradius.StackState
 ---@param icons table<string, string>
----@param read_file lens.ReadFile head-revision file contents, used for expanded symbols
----@return lens.Builder
+---@param read_file blastradius.ReadFile head-revision file contents, used for expanded symbols
+---@return blastradius.Builder
 function M.render(model, cluster_id, state, icons, read_file)
   local b = builder.new()
   -- A table is an ad-hoc group (e.g. one symbol opened from the overview).
   local cluster = type(cluster_id) == "table" and cluster_id or model:cluster(cluster_id)
   if not cluster then
-    b:add({ { "No clusters: nothing to review.", "LensDim" } })
+    b:add({ { "No clusters: nothing to review.", "BlastDim" } })
     return b
   end
   b:add({
-    { cluster.id and ("[%d/%d] "):format(cluster.id + 1, model:cluster_count()) or "", "LensDim" },
-    { cluster.title, "LensTitle" },
+    { cluster.id and ("[%d/%d] "):format(cluster.id + 1, model:cluster_count()) or "", "BlastDim" },
+    { cluster.title, "BlastTitle" },
   }, { kind = "cluster", cluster = cluster.id })
   if cluster.subtitle and cluster.subtitle ~= "" then
-    b:add({ { "  " .. cluster.subtitle, "LensDim" } }, { kind = "cluster", cluster = cluster.id })
+    b:add({ { "  " .. cluster.subtitle, "BlastDim" } }, { kind = "cluster", cluster = cluster.id })
   end
   for _, sha in ipairs(cluster.commits) do
     local commit = model.commits_by_sha[sha]
     b:add({
-      { "  " .. sha:sub(1, SHORT_SHA) .. " ", "LensCommit" },
-      { commit and commit.summary or "", "LensDim" },
+      { "  " .. sha:sub(1, SHORT_SHA) .. " ", "BlastCommit" },
+      { commit and commit.summary or "", "BlastDim" },
     }, { kind = "commit", sha = sha })
   end
   for _, id in ipairs(cluster.symbols) do
@@ -52,21 +52,21 @@ function M.render(model, cluster_id, state, icons, read_file)
   return b
 end
 
----@param b lens.Builder
----@param model lens.Model
+---@param b blastradius.Builder
+---@param model blastradius.Model
 ---@param id integer
----@param state lens.StackState
+---@param state blastradius.StackState
 ---@param icons table<string, string>
----@param read_file lens.ReadFile
+---@param read_file blastradius.ReadFile
 function M.render_symbol(b, model, id, state, icons, read_file)
   local symbol = model:symbol(id)
   local item = { kind = "symbol", symbol = id, path = symbol.path, line = model:symbol_line(id) }
   b:add({
     { icons[symbol.change] .. " ", hl.for_change(symbol.change) },
-    { model:symbol_name(id), state.viewed[id] and "LensViewed" or "LensSymbol" },
-    { ("  %s %s  "):format(symbol.kind, symbol.change), "LensDim" },
-    { ("%s:%d"):format(symbol.path, item.line), "LensPath" },
-    { state.viewed[id] and (" " .. icons.viewed) or "", "LensAdded" },
+    { model:symbol_name(id), state.viewed[id] and "BlastViewed" or "BlastSymbol" },
+    { ("  %s %s  "):format(symbol.kind, symbol.change), "BlastDim" },
+    { ("%s:%d"):format(symbol.path, item.line), "BlastPath" },
+    { state.viewed[id] and (" " .. icons.viewed) or "", "BlastAdded" },
   }, item)
   M.render_relations(b, model, id)
   local lines = state.expanded[id] and symbol.head and read_file(symbol.path)
@@ -81,21 +81,21 @@ function M.render_symbol(b, model, id, state, icons, read_file)
 end
 
 ---Calls, callers, move origin and impact summary under a symbol header.
----@param b lens.Builder
----@param model lens.Model
+---@param b blastradius.Builder
+---@param model blastradius.Model
 ---@param id integer
 function M.render_relations(b, model, id)
   local item = { kind = "relations", symbol = id }
   local symbol = model:symbol(id)
   if symbol.moved_from then
     local from = symbol.moved_from
-    b:add({ { "    moved from ", "LensDim" }, { from.path .. ":" .. from.qualname, "LensPath" } }, item)
+    b:add({ { "    moved from ", "BlastDim" }, { from.path .. ":" .. from.qualname, "BlastPath" } }, item)
   end
   for _, segments in ipairs(summary.lines(symbol, "    ")) do
     b:add(segments, item)
   end
   for _, relation in ipairs(M.relations(model, id)) do
-    b:add({ { "    " .. relation.label .. " ", "LensDim" }, { table.concat(relation.names, ", ") } }, item)
+    b:add({ { "    " .. relation.label .. " ", "BlastDim" }, { table.concat(relation.names, ", ") } }, item)
   end
   local impact = model.impact[id]
   if impact and #impact > 0 then
@@ -105,12 +105,12 @@ function M.render_relations(b, model, id)
     end
     local text = ("    ! %d unchanged referrer(s)"):format(#impact)
     local suffix = dangling > 0 and (" · %d dangling"):format(dangling) or ""
-    b:add({ { text, "LensImpact" }, { suffix, "LensDangling" } }, item)
+    b:add({ { text, "BlastImpact" }, { suffix, "BlastDangling" } }, item)
   end
 end
 
 ---Relation lines for a symbol: code links (uses / used by), name mentions and shared tokens.
----@param model lens.Model
+---@param model blastradius.Model
 ---@param id integer
 ---@return { label: string, names: string[] }[]
 function M.relations(model, id)
@@ -152,8 +152,8 @@ function M.relations(model, id)
   end, groups)
 end
 
----@param b lens.Builder
----@param model lens.Model
+---@param b blastradius.Builder
+---@param model blastradius.Model
 ---@param hunk_id integer
 ---@param symbol_id integer
 function M.render_hunk(b, model, hunk_id, symbol_id)
@@ -167,12 +167,12 @@ function M.render_hunk(b, model, hunk_id, symbol_id)
   )
   local hunk_item = { kind = "hunk", hunk = hunk_id, symbol = symbol_id, path = hunk.path }
   hunk_item.line = hunk.new_start
-  local row = b:add({ { header, "LensHunkHeader" } }, hunk_item)
+  local row = b:add({ { header, "BlastHunkHeader" } }, hunk_item)
   if #hunk.commits > 0 then
     local shas = vim.tbl_map(function(sha)
       return sha:sub(1, SHORT_SHA)
     end, hunk.commits)
-    b:virt(row, { { table.concat(shas, " "), "LensCommit" } })
+    b:virt(row, { { table.concat(shas, " "), "BlastCommit" } })
   end
   b:begin_code(hunk.path)
   for _, line in ipairs(hunk.lines) do
@@ -186,7 +186,7 @@ function M.render_hunk(b, model, hunk_id, symbol_id)
   end
 end
 
----@param b lens.Builder
+---@param b blastradius.Builder
 ---@param kind string
 ---@param text string
 ---@param item table
@@ -199,8 +199,8 @@ function M.render_line(b, kind, text, item)
 end
 
 ---Full head-side body of a symbol with additions marked and removals interleaved.
----@param b lens.Builder
----@param model lens.Model
+---@param b blastradius.Builder
+---@param model blastradius.Model
 ---@param id integer
 ---@param file_lines string[]
 function M.render_expanded(b, model, id, file_lines)
@@ -208,7 +208,7 @@ function M.render_expanded(b, model, id, file_lines)
   local marks = M.line_marks(model, symbol.path)
   b:begin_code(symbol.path)
   local first, last = symbol.head.start, symbol.head["end"]
-  b:add({ { ("@@ %s (full body) @@"):format(symbol.qualname), "LensHunkHeader" } }, {
+  b:add({ { ("@@ %s (full body) @@"):format(symbol.qualname), "BlastHunkHeader" } }, {
     kind = "hunk",
     symbol = id,
     path = symbol.path,
@@ -226,7 +226,7 @@ function M.render_expanded(b, model, id, file_lines)
 end
 
 ---Added head lines and removed lines keyed by the head line they precede, for one file.
----@param model lens.Model
+---@param model blastradius.Model
 ---@param path string
 ---@return { added: table<integer, boolean>, removed_before: table<integer, string[]> }
 function M.line_marks(model, path)

@@ -33,8 +33,8 @@ function M.page(json, focus)
   end
   local template = file:read("*a")
   file:close()
-  local html = replace(template, "/*LENS_REPORT*/null", (json:gsub("<", "\\u003c")))
-  return replace(html, "/*LENS_FOCUS*/null", focus and tostring(focus) or "null"), nil
+  local html = replace(template, "/*BLAST_REPORT*/null", (json:gsub("<", "\\u003c")))
+  return replace(html, "/*BLAST_FOCUS*/null", focus and tostring(focus) or "null"), nil
 end
 
 ---Write the page to a temporary file and open it with the system handler.
@@ -43,14 +43,14 @@ end
 function M.open(json, focus)
   local html, err = M.page(json, focus)
   if not html then
-    vim.notify("lens: " .. err, vim.log.levels.ERROR)
+    vim.notify("blastradius: " .. err, vim.log.levels.ERROR)
     return
   end
   local path = vim.fn.tempname() .. ".html"
   vim.fn.writefile(vim.split(html, "\n", { plain = true }), path)
   local _, open_err = vim.ui.open(path)
   if open_err then
-    vim.notify("lens: could not open browser: " .. open_err .. " (page: " .. path .. ")", vim.log.levels.ERROR)
+    vim.notify("blastradius: could not open browser: " .. open_err .. " (page: " .. path .. ")", vim.log.levels.ERROR)
   end
 end
 

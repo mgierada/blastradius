@@ -33,7 +33,7 @@ fn header(out: &mut String, report: &Report) {
     let s = &report.stats;
     let _ = writeln!(
         out,
-        "lens {}..{} (merge-base {})",
+        "blast {}..{} (merge-base {})",
         report.base.rev,
         report.head.rev,
         short(&report.merge_base)

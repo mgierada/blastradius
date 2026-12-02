@@ -1,8 +1,8 @@
-# lens
+# blastradius
 
 Structure-aware branch comparison for code review.
 
-`lens` compares two branches and explains the change the way a reviewer reads it, instead of as a
+`blastradius` compares two branches and explains the change the way a reviewer reads it, instead of as a
 flat list of files:
 
 1. **Needs attention** – concrete problems: calls that no longer match a changed signature, names
@@ -31,33 +31,33 @@ Supported platforms: macOS and Linux, arm64 and x86_64. Requires `git` on `PATH`
 **CLI**, from crates.io (needs a Rust toolchain):
 
 ```sh
-cargo install lens
+cargo install blastradius
 ```
 
-or download a prebuilt binary (`lens-vX.Y.Z-<target>.tar.gz`, with a `.sha256` checksum) from
-[GitHub Releases](https://github.com/mgierada/lens/releases).
+or download a prebuilt binary (`blastradius-vX.Y.Z-<target>.tar.gz`, with a `.sha256` checksum) from
+[GitHub Releases](https://github.com/mgierada/blastradius/releases).
 
 **From source:**
 
 ```sh
-cargo build --release   # binary: target/release/lens
+cargo build --release   # binary: target/release/blast
 ```
 
 ## Usage
 
-`lens` analyses the repository given by `--repo` (default: the **current directory**). Either run
+`blast` analyses the repository given by `--repo` (default: the **current directory**). Either run
 it from inside the repository you want to review, or point at it explicitly:
 
 ```sh
 # from inside the repo under review
 cd ~/code/my-service
-lens analyze main..my-feature
+blast analyze main..my-feature
 
 # from anywhere
-lens analyze main..my-feature --repo ~/code/my-service
+blast analyze main..my-feature --repo ~/code/my-service
 ```
 
-> If you see `unknown revision '<branch>'`, the branch does not exist in the repository `lens` is
+> If you see `unknown revision '<branch>'`, the branch does not exist in the repository `blast` is
 > looking at. Check `--repo`, and for branches that only exist on a remote use `origin/<branch>`
 > (or `git fetch` first).
 
@@ -67,22 +67,22 @@ All forms use merge-base semantics (like `git diff base...head`): only changes m
 side since it diverged from base are shown.
 
 ```sh
-lens analyze main..feature        # range form
-lens analyze main...feature       # same thing
-lens analyze main feature         # two arguments
-lens analyze main                 # head defaults to HEAD
-lens analyze HEAD~5..HEAD         # any revision git understands
-lens analyze main..origin/feature # remote branches
+blast analyze main..feature        # range form
+blast analyze main...feature       # same thing
+blast analyze main feature         # two arguments
+blast analyze main                 # head defaults to HEAD
+blast analyze HEAD~5..HEAD         # any revision git understands
+blast analyze main..origin/feature # remote branches
 ```
 
 ### Output formats
 
 ```sh
-lens analyze main..feature                     # overview: attention, interface, flows, side changes, tests
-lens analyze main..feature --clusters          # overview, then clusters with their diffs
-lens analyze main..feature --format json       # compact JSON (for tools / editor plugins)
-lens analyze main..feature --format json --pretty
-lens analyze main..feature --format html > graph.html   # interactive graph, open in a browser
+blast analyze main..feature                     # overview: attention, interface, flows, side changes, tests
+blast analyze main..feature --clusters          # overview, then clusters with their diffs
+blast analyze main..feature --format json       # compact JSON (for tools / editor plugins)
+blast analyze main..feature --format json --pretty
+blast analyze main..feature --format html > graph.html   # interactive graph, open in a browser
 ```
 
 Example text output (abridged):
@@ -148,9 +148,9 @@ is used for side-by-side diffs when installed.
 
 ```lua
 {
-  "mgierada/lens",
-  build = function() require("lens.install").run() end,
-  cmd = { "Lens", "LensRefresh", "LensClose", "LensInstall" },
+  "mgierada/blastradius",
+  build = function() require("blastradius.install").run() end,
+  cmd = { "Blast", "BlastRefresh", "BlastClose", "BlastInstall" },
   opts = {},
 }
 ```
@@ -158,21 +158,21 @@ is used for side-by-side diffs when installed.
 The build step downloads the release binary matching the plugin's version for your platform
 (macOS / Linux, arm64 / x86_64), verifies its SHA-256 checksum and puts it in the plugin's `bin/`.
 Without a matching release (e.g. tracking a commit between releases), or when the download fails,
-it builds from source with `cargo` instead. Run `:LensInstall` to repeat this at any time, and
-`:checkhealth lens` to check the setup.
+it builds from source with `cargo` instead. Run `:BlastInstall` to repeat this at any time, and
+`:checkhealth blastradius` to check the setup.
 
-The plugin uses, in order: `opts.cmd`, the newest of the plugin's `bin/lens` and
-`target/release/lens`, then `lens` on `PATH`. It warns when the binary's version differs from the
+The plugin uses, in order: `opts.cmd`, the newest of the plugin's `bin/blast` and
+`target/release/blast`, then `blast` on `PATH`. It warns when the binary's version differs from the
 plugin's, and refuses reports in a format it does not understand.
 
 ### Commands
 
 | Command | Description |
 |---|---|
-| `:Lens [range]` | Open a review tab for the repository of the current working directory. `range` takes the same forms as the CLI (`main..feature`, `main`, …) and completes branch names. Without it, `opts.base` or the detected default branch (`origin/HEAD`, `main`, `master`) is compared with `HEAD`. |
-| `:LensRefresh` | Re-run the analysis (viewed marks are kept). |
-| `:LensClose` | Close the review tab. |
-| `:LensInstall` | Install the binary matching the plugin (download, or build with cargo). |
+| `:Blast [range]` | Open a review tab for the repository of the current working directory. `range` takes the same forms as the CLI (`main..feature`, `main`, …) and completes branch names. Without it, `opts.base` or the detected default branch (`origin/HEAD`, `main`, `master`) is compared with `HEAD`. |
+| `:BlastRefresh` | Re-run the analysis (viewed marks are kept). |
+| `:BlastClose` | Close the review tab. |
+| `:BlastInstall` | Install the binary matching the plugin (download, or build with cargo). |
 
 ### Layout
 
@@ -199,9 +199,9 @@ plugin's, and refuses reports in a format it does not understand.
   checks (jump with `<CR>`), commits.
 
 Files open at the reviewed head revision: the real file when that revision is checked out (so LSP
-works), otherwise a read-only `lens://<sha>/<path>` buffer.
+works), otherwise a read-only `blast://<sha>/<path>` buffer.
 
-### Keys (all lens windows)
+### Keys (all blastradius windows)
 
 | Key | Action |
 |---|---|
@@ -225,11 +225,11 @@ works), otherwise a read-only `lens://<sha>/<path>` buffer.
 
 ### Configuration
 
-Defaults (see `lua/lens/config.lua`):
+Defaults (see `lua/blastradius/config.lua`):
 
 ```lua
-require("lens").setup({
-  cmd = nil,          -- path to the lens binary
+require("blastradius").setup({
+  cmd = nil,          -- path to the blastradius binary
   base = nil,         -- default base revision
   args = {},          -- extra CLI args, e.g. { "--no-blame", "--hub-threshold", "50" }
   panel = { width = 42 },
@@ -245,8 +245,8 @@ require("lens").setup({
 })
 ```
 
-Highlight groups (`LensAdd`, `LensDelete`, `LensHunkHeader`, `LensSymbol`, `LensImpact`, …) link
-to standard groups and can be overridden; see `lua/lens/highlights.lua`.
+Highlight groups (`BlastAdd`, `BlastDelete`, `BlastHunkHeader`, `BlastSymbol`, `BlastImpact`, …) link
+to standard groups and can be overridden; see `lua/blastradius/highlights.lua`.
 
 ## Graph view
 
@@ -317,7 +317,7 @@ to standard groups and can be overridden; see `lua/lens/highlights.lua`.
 
 ### Cache
 
-Parsed facts are cached per blob in `.git/lens/index.db` (inside the repository's git dir, so
+Parsed facts are cached per blob in `.git/blastradius/index.db` (inside the repository's git dir, so
 it's never committed and disappears with the repo). Unchanged files are parsed once and reused
 across branches and runs; the first run on a large repo is the slow one. Delete the file to reset
 the cache. The cache currently never shrinks.

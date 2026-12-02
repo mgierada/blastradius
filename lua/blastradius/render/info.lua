@@ -1,38 +1,38 @@
 ---Details for one symbol: relations, impact and commits. Used by the info panel and hover.
-local builder = require("lens.render.builder")
-local hl = require("lens.highlights")
-local summary = require("lens.render.summary")
+local builder = require("blastradius.render.builder")
+local hl = require("blastradius.highlights")
+local summary = require("blastradius.render.summary")
 
 local M = {}
 
 local SHORT_SHA = 8
 
----@param model lens.Model
+---@param model blastradius.Model
 ---@param id integer|nil
----@return lens.Builder
+---@return blastradius.Builder
 function M.render(model, id)
   local b = builder.new()
   if not id then
-    b:add({ { "Move the cursor onto a symbol to see its details.", "LensDim" } })
+    b:add({ { "Move the cursor onto a symbol to see its details.", "BlastDim" } })
     return b
   end
   local symbol = model:symbol(id)
   local range = symbol.head or symbol.base
   b:add({
-    { model:symbol_name(id), "LensSymbol" },
-    { ("  %s "):format(symbol.kind), "LensDim" },
+    { model:symbol_name(id), "BlastSymbol" },
+    { ("  %s "):format(symbol.kind), "BlastDim" },
     { symbol.change, hl.for_change(symbol.change) },
-    { "  " .. symbol.path .. (range and (":%d-%d"):format(range.start, range["end"]) or ""), "LensPath" },
+    { "  " .. symbol.path .. (range and (":%d-%d"):format(range.start, range["end"]) or ""), "BlastPath" },
   }, { kind = "symbol", symbol = id })
   if symbol.moved_from then
     local from = symbol.moved_from
-    b:add({ { "moved from ", "LensDim" }, { from.path .. ":" .. from.qualname, "LensPath" } })
+    b:add({ { "moved from ", "BlastDim" }, { from.path .. ":" .. from.qualname, "BlastPath" } })
   end
   for _, segments in ipairs(summary.lines(symbol, "")) do
     b:add(segments)
   end
   if symbol.hub then
-    b:add({ { ("hub: %d referrers, does not merge clusters"):format(symbol.ref_count), "LensDim" } })
+    b:add({ { ("hub: %d referrers, does not merge clusters"):format(symbol.ref_count), "BlastDim" } })
   end
   M.render_edges(b, model, "uses", model.edges_out[id], "to")
   M.render_edges(b, model, "used by", model.edges_in[id], "from")
@@ -41,8 +41,8 @@ function M.render(model, id)
   return b
 end
 
----@param b lens.Builder
----@param model lens.Model
+---@param b blastradius.Builder
+---@param model blastradius.Model
 ---@param label string
 ---@param edges table[]|nil
 ---@param field "to"|"from"
@@ -50,7 +50,7 @@ function M.render_edges(b, model, label, edges, field)
   if not edges or #edges == 0 then
     return
   end
-  b:add({ { label .. ":", "LensTitle" } })
+  b:add({ { label .. ":", "BlastTitle" } })
   for _, edge in ipairs(edges) do
     local other = edge[field]
     local code = edge.kind == "call" or edge.kind == "reference"
@@ -61,34 +61,34 @@ function M.render_edges(b, model, label, edges, field)
     local check_text, check_group = summary.check(edge.call_check)
     b:add({
       { "  " .. model:symbol_name(other) },
-      { "  " .. model:symbol(other).path, "LensPath" },
-      { "  (" .. detail .. ")", "LensDim" },
+      { "  " .. model:symbol(other).path, "BlastPath" },
+      { "  (" .. detail .. ")", "BlastDim" },
       { check_text ~= "" and ("  " .. check_text) or "", check_group },
     }, { kind = "symbol", symbol = other })
   end
 end
 
----@param b lens.Builder
+---@param b blastradius.Builder
 ---@param impact table[]|nil
 function M.render_impact(b, impact)
   if not impact or #impact == 0 then
     return
   end
-  b:add({ { ("unchanged referrers (%d):"):format(#impact), "LensTitle" } })
+  b:add({ { ("unchanged referrers (%d):"):format(#impact), "BlastTitle" } })
   for _, entry in ipairs(impact) do
     local check_text, check_group = summary.check(entry.call_check)
     b:add({
-      { ("  %s:%d "):format(entry.path, entry.line), "LensPath" },
+      { ("  %s:%d "):format(entry.path, entry.line), "BlastPath" },
       { entry.qualname or "<module>" },
-      { entry.dangling and "  dangling: name no longer exists" or "", "LensDangling" },
+      { entry.dangling and "  dangling: name no longer exists" or "", "BlastDangling" },
       { check_text ~= "" and ("  " .. check_text) or "", check_group },
     }, { kind = "impact", path = entry.path, line = entry.line })
   end
 end
 
 ---Commits behind the hunks this symbol owns.
----@param b lens.Builder
----@param model lens.Model
+---@param b blastradius.Builder
+---@param model blastradius.Model
 ---@param id integer
 function M.render_commits(b, model, id)
   local seen, shas = {}, {}
@@ -103,11 +103,11 @@ function M.render_commits(b, model, id)
   if #shas == 0 then
     return
   end
-  b:add({ { "commits:", "LensTitle" } })
+  b:add({ { "commits:", "BlastTitle" } })
   for _, sha in ipairs(shas) do
     local commit = model.commits_by_sha[sha]
     b:add({
-      { "  " .. sha:sub(1, SHORT_SHA) .. " ", "LensCommit" },
+      { "  " .. sha:sub(1, SHORT_SHA) .. " ", "BlastCommit" },
       { commit and commit.summary or "" },
     }, { kind = "commit", sha = sha })
   end

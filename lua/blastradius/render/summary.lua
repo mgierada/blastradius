@@ -12,15 +12,15 @@ local MAX_ITEMS = 8
 local function delta(indent, label, added, removed)
   local items = {}
   for _, name in ipairs(added or {}) do
-    table.insert(items, { "+" .. name, "LensAdded" })
+    table.insert(items, { "+" .. name, "BlastAdded" })
   end
   for _, name in ipairs(removed or {}) do
-    table.insert(items, { "-" .. name, "LensDeleted" })
+    table.insert(items, { "-" .. name, "BlastDeleted" })
   end
   if #items == 0 then
     return nil
   end
-  local segments = { { indent .. label .. ": ", "LensDim" } }
+  local segments = { { indent .. label .. ": ", "BlastDim" } }
   for i = 1, math.min(#items, MAX_ITEMS) do
     if i > 1 then
       table.insert(segments, { ", " })
@@ -28,7 +28,7 @@ local function delta(indent, label, added, removed)
     table.insert(segments, items[i])
   end
   if #items > MAX_ITEMS then
-    table.insert(segments, { (" …+%d"):format(#items - MAX_ITEMS), "LensDim" })
+    table.insert(segments, { (" …+%d"):format(#items - MAX_ITEMS), "BlastDim" })
   end
   return segments
 end
@@ -40,7 +40,7 @@ end
 function M.lines(symbol, indent)
   local out = {}
   if symbol.change == "added" and symbol.signature then
-    table.insert(out, { { indent .. "signature ", "LensDim" }, { symbol.signature } })
+    table.insert(out, { { indent .. "signature ", "BlastDim" }, { symbol.signature } })
   end
   local summary = symbol.summary
   if summary then
@@ -49,8 +49,8 @@ function M.lines(symbol, indent)
     end, summary.signature or {})
     if #texts > 0 then
       table.insert(out, {
-        { indent .. "signature: ", "LensDim" },
-        { table.concat(texts, " · "), "LensModified" },
+        { indent .. "signature: ", "BlastDim" },
+        { table.concat(texts, " · "), "BlastModified" },
       })
     end
     for _, row in ipairs({
@@ -66,7 +66,7 @@ function M.lines(symbol, indent)
   end
   if (symbol.broken_calls or 0) > 0 then
     local text = ("✗ %d call(s) no longer match the signature"):format(symbol.broken_calls)
-    table.insert(out, { { indent .. text, "LensDangling" } })
+    table.insert(out, { { indent .. text, "BlastDangling" } })
   end
   return out
 end
@@ -76,15 +76,15 @@ end
 ---@return string text, string group
 function M.check(check)
   if not check then
-    return "", "LensDim"
+    return "", "BlastDim"
   end
   if check.status == "broken" then
-    return "✗ " .. check.reason, "LensDangling"
+    return "✗ " .. check.reason, "BlastDangling"
   end
   if check.status == "unknown" then
-    return "? " .. check.reason, "LensDim"
+    return "? " .. check.reason, "BlastDim"
   end
-  return "✓ matches new signature", "LensAdded"
+  return "✓ matches new signature", "BlastAdded"
 end
 
 return M

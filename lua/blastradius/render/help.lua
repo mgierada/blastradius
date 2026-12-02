@@ -1,5 +1,5 @@
 ---Help window content: workflow, key bindings (as configured) and symbol legend.
-local builder = require("lens.render.builder")
+local builder = require("blastradius.render.builder")
 
 local M = {}
 
@@ -44,7 +44,7 @@ M.SECTIONS = {
     keys = {
       { "toggle_viewed", "Mark viewed (a symbol, or a whole cluster on its line)" },
       { "refresh", "Re-run the analysis (viewed marks are kept)" },
-      { "close", "Close lens" },
+      { "close", "Close blastradius" },
       { "help", "This help" },
     },
   },
@@ -68,17 +68,17 @@ M.LEGEND = {
 }
 
 ---@param keymaps table<string, string> configured keys
----@return lens.Builder
+---@return blastradius.Builder
 function M.render(keymaps)
   local b = builder.new()
-  b:add({ { "lens", "LensTitle" }, { " — review a branch: overview → flows → definitions", "LensDim" } })
+  b:add({ { "blastradius", "BlastTitle" }, { " — review a branch: overview → flows → definitions", "BlastDim" } })
   b:blank()
   for i, step in ipairs(M.WORKFLOW) do
     local text = step:gsub("{([%w_]+)}", function(name)
       local key = keymaps[name]
       return (key and key ~= "") and key or ("<" .. name .. ">")
     end)
-    b:add({ { (" %d. "):format(i), "LensDim" }, { text } })
+    b:add({ { (" %d. "):format(i), "BlastDim" }, { text } })
   end
   local width = 0
   for _, key in pairs(keymaps) do
@@ -86,20 +86,20 @@ function M.render(keymaps)
   end
   for _, section in ipairs(M.SECTIONS) do
     b:blank()
-    b:add({ { section.title, "LensTitle" } })
+    b:add({ { section.title, "BlastTitle" } })
     for _, entry in ipairs(section.keys) do
       local key = keymaps[entry[1]]
       if key and key ~= "" then
         local pad = string.rep(" ", width - vim.fn.strdisplaywidth(key))
-        b:add({ { "  " .. key .. pad, "LensCommit" }, { "  " .. entry[2] } })
+        b:add({ { "  " .. key .. pad, "BlastCommit" }, { "  " .. entry[2] } })
       end
     end
   end
   b:blank()
-  b:add({ { "Legend", "LensTitle" } })
+  b:add({ { "Legend", "BlastTitle" } })
   for _, entry in ipairs(M.LEGEND) do
     local pad = string.rep(" ", math.max(1, LEGEND_WIDTH - vim.fn.strdisplaywidth(entry[1])))
-    b:add({ { "  " .. entry[1] .. pad, "LensSymbol" }, { entry[2], "LensDim" } })
+    b:add({ { "  " .. entry[1] .. pad, "BlastSymbol" }, { entry[2], "BlastDim" } })
   end
   return b
 end

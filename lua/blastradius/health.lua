@@ -1,13 +1,13 @@
----`:checkhealth lens`
+---`:checkhealth blastradius`
 local M = {}
 
 function M.check()
   local health = vim.health
-  local config = require("lens.config")
-  local install = require("lens.install")
-  local runner = require("lens.runner")
+  local config = require("blastradius.config")
+  local install = require("blastradius.install")
+  local runner = require("blastradius.runner")
 
-  health.start("lens")
+  health.start("blastradius")
   if vim.fn.has("nvim-0.10") == 1 then
     health.ok("Neovim " .. tostring(vim.version()))
   else
@@ -22,7 +22,7 @@ function M.check()
   local expected = install.version()
   local binary = runner.find_binary(config.options.cmd)
   if not binary then
-    health.error("lens binary not found", { "Run :LensInstall", "or set `cmd` in setup()" })
+    health.error("blastradius binary not found", { "Run :BlastInstall", "or set `cmd` in setup()" })
   else
     local actual = install.binary_version(binary)
     if actual == expected then
@@ -30,7 +30,7 @@ function M.check()
     else
       health.warn(
         ("binary %s reports %s, plugin is %s"):format(binary, tostring(actual), tostring(expected)),
-        { "Run :LensInstall to install the matching version" }
+        { "Run :BlastInstall to install the matching version" }
       )
     end
   end
@@ -39,11 +39,11 @@ function M.check()
   if target then
     health.ok("prebuilt binaries available for " .. target)
   else
-    health.info(err .. "; :LensInstall builds from source (needs cargo)")
+    health.info(err .. "; :BlastInstall builds from source (needs cargo)")
   end
   for _, tool in ipairs({ "curl", "tar" }) do
     if vim.fn.executable(tool) ~= 1 then
-      health.warn(tool .. " not found: :LensInstall cannot download binaries")
+      health.warn(tool .. " not found: :BlastInstall cannot download binaries")
     end
   end
   if vim.fn.exists(":DiffviewOpen") == 2 then

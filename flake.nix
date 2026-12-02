@@ -1,5 +1,5 @@
 {
-  description = "Lens";
+  description = "blastradius";
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";

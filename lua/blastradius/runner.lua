@@ -1,7 +1,7 @@
----Runs the `lens` CLI and decodes its JSON report.
+---Runs the `blast` CLI and decodes its JSON report.
 local M = {}
 
----Directory of this plugin checkout (two levels above lua/lens/).
+---Directory of this plugin checkout (two levels above lua/blastradius/).
 ---@return string
 local function plugin_root()
   local source = debug.getinfo(1, "S").source:sub(2)
@@ -11,9 +11,9 @@ end
 ---JSON report layout this plugin understands (the CLI's `schema_version`).
 M.SCHEMA_VERSION = 1
 
----Locate the binary: configured path, then the newest of the downloaded (`bin/lens`) and locally
----built (`target/release/lens`) binaries in this checkout, then PATH. Plugin-local binaries win
----over PATH because unrelated tools are also called `lens`.
+---Locate the binary: configured path, then the newest of the downloaded (`bin/blast`) and locally
+---built (`target/release/blast`) binaries in this checkout, then PATH. Plugin-local binaries win
+---over PATH because unrelated tools are also called `blast`.
 ---@param cmd string|nil
 ---@return string|nil
 function M.find_binary(cmd)
@@ -21,7 +21,7 @@ function M.find_binary(cmd)
     return cmd
   end
   local newest, newest_time = nil, -1
-  for _, candidate in ipairs({ plugin_root() .. "/bin/lens", plugin_root() .. "/target/release/lens" }) do
+  for _, candidate in ipairs({ plugin_root() .. "/bin/blast", plugin_root() .. "/target/release/blast" }) do
     local stat = vim.uv.fs_stat(candidate)
     if stat and stat.mtime.sec > newest_time then
       newest, newest_time = candidate, stat.mtime.sec
@@ -30,8 +30,8 @@ function M.find_binary(cmd)
   if newest then
     return newest
   end
-  if vim.fn.executable("lens") == 1 then
-    return "lens"
+  if vim.fn.executable("blast") == 1 then
+    return "blast"
   end
   return nil
 end
@@ -53,7 +53,7 @@ end
 function M.decode(json)
   local ok, report = pcall(vim.json.decode, json, { luanil = { object = true, array = true } })
   if not ok then
-    return nil, "invalid JSON from lens: " .. tostring(report)
+    return nil, "invalid JSON from blastradius: " .. tostring(report)
   end
   return report, nil
 end
@@ -67,7 +67,7 @@ function M.run(cmd, callback)
     vim.schedule(function()
       if result.code ~= 0 then
         local message = vim.trim(result.stderr ~= "" and result.stderr or result.stdout or "")
-        callback(message ~= "" and message or ("lens exited with " .. result.code), nil)
+        callback(message ~= "" and message or ("blastradius exited with " .. result.code), nil)
         return
       end
       local report, err = M.decode(result.stdout)

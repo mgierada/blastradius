@@ -39,7 +39,7 @@ local function priority(metadata, capture)
 end
 
 ---Parse `lines` as one snippet and add highlights for lines with `apply = true`.
----@param b lens.Builder
+---@param b blastradius.Builder
 ---@param lang string
 ---@param lines { row: integer, text: string, apply: boolean }[]
 local function highlight_snippet(b, lang, lines)
@@ -83,7 +83,7 @@ local function highlight_snippet(b, lang, lines)
 end
 
 ---Add syntax highlights for every code block recorded in the builder.
----@param b lens.Builder
+---@param b blastradius.Builder
 function M.highlight(b)
   for _, block in ipairs(b.code) do
     local lang = M.lang_for(block.path)

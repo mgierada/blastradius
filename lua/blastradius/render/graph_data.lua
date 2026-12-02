@@ -5,9 +5,9 @@ local MAX_CALLERS = 8
 
 local STATUS_OF_CHANGE = { added = "new", modified = "modified", moved = "moved", deleted = "modified" }
 
----@param model lens.Model
+---@param model blastradius.Model
 ---@param id integer
----@return lens.GraphNode
+---@return blastradius.GraphNode
 local function symbol_node(model, id)
   local symbol = model:symbol(id)
   return {
@@ -45,9 +45,9 @@ local function collector()
 end
 
 ---The call trees of one flow as a graph (shared callees become shared nodes).
----@param model lens.Model
+---@param model blastradius.Model
 ---@param flow table report flow
----@return lens.GraphNode[], lens.GraphEdge[]
+---@return blastradius.GraphNode[], blastradius.GraphEdge[]
 function M.flow(model, flow)
   local c = collector()
   local function add(n)
@@ -78,9 +78,9 @@ function M.flow(model, flow)
 end
 
 ---Callers (changed and unchanged) → the symbol → what it uses and mentions.
----@param model lens.Model
+---@param model blastradius.Model
 ---@param id integer
----@return lens.GraphNode[], lens.GraphEdge[]
+---@return blastradius.GraphNode[], blastradius.GraphEdge[]
 function M.symbol(model, id)
   local c = collector()
   local center = c.node(symbol_node(model, id))
@@ -111,9 +111,9 @@ function M.symbol(model, id)
 end
 
 ---Symbols of a cluster and the links between them.
----@param model lens.Model
+---@param model blastradius.Model
 ---@param cluster table
----@return lens.GraphNode[], lens.GraphEdge[]
+---@return blastradius.GraphNode[], blastradius.GraphEdge[]
 function M.cluster(model, cluster)
   local c = collector()
   local inside = {}

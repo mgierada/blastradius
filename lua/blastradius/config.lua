@@ -1,4 +1,4 @@
----@class lens.Keymaps
+---@class blastradius.Keymaps
 ---@field select string
 ---@field next_cluster string
 ---@field prev_cluster string
@@ -20,19 +20,19 @@
 ---@field ascii_graph string
 ---@field help string
 
----@class lens.Config
----@field cmd string|nil Path to the `lens` binary; auto-detected when nil.
+---@class blastradius.Config
+---@field cmd string|nil Path to the `blast` binary; auto-detected when nil.
 ---@field base string|nil Default base revision; auto-detected (origin/HEAD, main, master) when nil.
 ---@field args string[] Extra CLI arguments, e.g. { "--no-blame" }.
 ---@field panel { width: integer }
 ---@field info { height: integer, enabled: boolean }
 ---@field diff_tool "auto"|"diffview"|"builtin"
 ---@field icons table<string, string>
----@field keymaps lens.Keymaps
+---@field keymaps blastradius.Keymaps
 
 local M = {}
 
----@type lens.Config
+---@type blastradius.Config
 M.defaults = {
   cmd = nil,
   base = nil,
@@ -73,7 +73,7 @@ M.defaults = {
   },
 }
 
----@type lens.Config
+---@type blastradius.Config
 M.options = vim.deepcopy(M.defaults)
 
 ---Merge user options over the defaults.

@@ -1,8 +1,8 @@
----Installs the `lens` binary matching this plugin: the prebuilt release asset for this platform
+---Installs the `blast` binary matching this plugin: the prebuilt release asset for this platform
 ---(checksum verified), or a local `cargo build` when no asset fits or the download fails.
 ---
----Used as the lazy.nvim build step (`build = function() require("lens.install").run() end`) and
----by `:LensInstall`.
+---Used as the lazy.nvim build step (`build = function() require("blastradius.install").run() end`) and
+---by `:BlastInstall`.
 local M = {}
 
 ---Rust target triples of the published binaries, by `uname` system and machine.
@@ -25,7 +25,7 @@ end
 ---Where the downloaded binary lives.
 ---@return string
 function M.binary_path()
-  return M.plugin_root() .. "/bin/lens"
+  return M.plugin_root() .. "/bin/blast"
 end
 
 ---A `key = "value"` field of the [package] table in the plugin's Cargo.toml.
@@ -72,7 +72,7 @@ end
 ---@param target string
 ---@return string archive, string checksum
 function M.asset_urls(repository, version, target)
-  local name = ("lens-v%s-%s.tar.gz"):format(version, target)
+  local name = ("blastradius-v%s-%s.tar.gz"):format(version, target)
   local base = ("https://github.com/%s/releases/download/v%s/"):format(repository, version)
   return base .. name, base .. name .. ".sha256"
 end
@@ -105,12 +105,12 @@ local function sha256(path)
   return nil
 end
 
----Version reported by a binary (`lens --version` prints `lens X.Y.Z`).
+---Version reported by a binary (`blast --version` prints `blast X.Y.Z`).
 ---@param binary string
 ---@return string|nil
 function M.binary_version(binary)
   local ok, output = run({ binary, "--version" })
-  return ok and output:match("^lens%s+(%S+)") or nil
+  return ok and output:match("^blast%s+(%S+)") or nil
 end
 
 ---Download, verify and unpack the release binary.
@@ -132,7 +132,7 @@ function M.download()
   local archive_url, checksum_url = M.asset_urls(repository, version, target)
   local dir = vim.fn.tempname()
   vim.fn.mkdir(dir, "p")
-  local archive = dir .. "/lens.tar.gz"
+  local archive = dir .. "/blast.tar.gz"
   local ok, output = run({ "curl", "-fsSL", "-o", archive, archive_url })
   if not ok then
     return false, "download failed (" .. archive_url .. "): " .. output
@@ -154,7 +154,7 @@ function M.download()
   if installed ~= version then
     return false, ("installed binary reports %s, expected %s"):format(tostring(installed), version)
   end
-  return true, ("installed lens %s (%s)"):format(version, target)
+  return true, ("installed blastradius %s (%s)"):format(version, target)
 end
 
 ---Build from source with cargo (plugin checkout as the crate).
@@ -167,7 +167,7 @@ function M.build()
   if not ok then
     return false, "cargo build failed: " .. output:sub(-500)
   end
-  return true, "built lens from source"
+  return true, "built blastradius from source"
 end
 
 ---Install the binary: download the release asset, falling back to building from source.
@@ -178,12 +178,12 @@ function M.run()
     local reason = message
     ok, message = M.build()
     if not ok then
-      message = ("could not install lens: %s; %s"):format(reason, message)
+      message = ("could not install blastradius: %s; %s"):format(reason, message)
     else
       message = message .. " (download: " .. reason .. ")"
     end
   end
-  vim.notify("lens: " .. message, ok and vim.log.levels.INFO or vim.log.levels.ERROR)
+  vim.notify("blastradius: " .. message, ok and vim.log.levels.INFO or vim.log.levels.ERROR)
   return ok, message
 end
 

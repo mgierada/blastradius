@@ -4,11 +4,11 @@
 ---spanning several layers, order each layer by the barycenter of its neighbours, then draw boxes
 ---and edges on a character grid. Lines are stored as direction bits per cell and merged, so
 ---crossing or joining edges render as `┼`, `┬`, `├`, …
-local builder = require("lens.render.builder")
+local builder = require("blastradius.render.builder")
 
 local M = {}
 
----@class lens.GraphNode
+---@class blastradius.GraphNode
 ---@field id string
 ---@field label string
 ---@field status "new"|"modified"|"moved"|"unchanged"|nil
@@ -16,7 +16,7 @@ local M = {}
 ---@field path string|nil
 ---@field line integer|nil
 
----@class lens.GraphEdge
+---@class blastradius.GraphEdge
 ---@field from string
 ---@field to string
 ---@field kind string|nil "call" draws ▼, anything else ▽
@@ -36,7 +36,7 @@ local LINE_CHARS = {
   [UP + DOWN + LEFT + RIGHT] = "┼",
 }
 local PREFIX = { new = "+ ", modified = "~ ", moved = "> ", unchanged = "◦ " }
-local GROUP = { new = "LensAdded", modified = "LensModified", moved = "LensMoved", unchanged = "LensDim" }
+local GROUP = { new = "BlastAdded", modified = "BlastModified", moved = "BlastMoved", unchanged = "BlastDim" }
 
 ---@param text string
 ---@return string
@@ -48,9 +48,9 @@ local function truncate(text)
 end
 
 ---Keep the graph readable: the first MAX_NODES nodes in breadth-first order from the roots.
----@param nodes lens.GraphNode[]
----@param edges lens.GraphEdge[]
----@return lens.GraphNode[], lens.GraphEdge[], integer hidden
+---@param nodes blastradius.GraphNode[]
+---@param edges blastradius.GraphEdge[]
+---@return blastradius.GraphNode[], blastradius.GraphEdge[], integer hidden
 local function limit(nodes, edges)
   if #nodes <= MAX_NODES then
     return nodes, edges, 0
@@ -89,7 +89,7 @@ end
 
 ---Layer of every node (longest path from a source), after reversing cycle-closing edges.
 ---@param ids string[]
----@param edges lens.GraphEdge[]
+---@param edges blastradius.GraphEdge[]
 ---@return table<string, integer> layer, {from: string, to: string, kind: string|nil}[] dag_edges
 local function assign_layers(ids, edges)
   local out = {}
@@ -143,8 +143,8 @@ local function assign_layers(ids, edges)
   return layer, dag
 end
 
----@param nodes lens.GraphNode[]
----@param edges lens.GraphEdge[]
+---@param nodes blastradius.GraphNode[]
+---@param edges blastradius.GraphEdge[]
 ---@return table layout { layers: string[][], node: table<string, table>, segments: table[] }
 function M.layout(nodes, edges)
   local ids = vim.tbl_map(function(n)
@@ -284,20 +284,20 @@ end
 
 ---Draw the graph into a builder.
 ---@param title string
----@param nodes lens.GraphNode[]
----@param edges lens.GraphEdge[]
----@return lens.Builder
+---@param nodes blastradius.GraphNode[]
+---@param edges blastradius.GraphEdge[]
+---@return blastradius.Builder
 function M.render(title, nodes, edges)
   local b = builder.new()
-  b:add({ { title, "LensTitle" } }, { kind = "graph_title" })
+  b:add({ { title, "BlastTitle" } }, { kind = "graph_title" })
   if #nodes == 0 then
-    b:add({ { "Nothing to draw here.", "LensDim" } })
+    b:add({ { "Nothing to draw here.", "BlastDim" } })
     return b
   end
   local hidden
   nodes, edges, hidden = limit(nodes, edges)
   if hidden > 0 then
-    b:add({ { ("%d more nodes not drawn (graph limited to %d)"):format(hidden, MAX_NODES), "LensDim" } })
+    b:add({ { ("%d more nodes not drawn (graph limited to %d)"):format(hidden, MAX_NODES), "BlastDim" } })
   end
   b:blank()
   local layout = M.layout(nodes, edges)
@@ -399,7 +399,7 @@ function M.render(title, nodes, edges)
     local row = b:add({ { text } }, #spans > 0 and { kind = "graph", spans = spans } or nil)
     for _, span in ipairs(spans) do
       if span.label then
-        local group = GROUP[span.node.status or "unchanged"] or "LensSymbol"
+        local group = GROUP[span.node.status or "unchanged"] or "BlastSymbol"
         local from, to = offsets[span.label[1]], offsets[span.label[2] + 1]
         table.insert(b.highlights, { row = row, col = from, end_col = to, group = group })
       end
@@ -411,7 +411,7 @@ end
 ---Node under a byte column of a graph line item, if any.
 ---@param item table|nil
 ---@param col integer 0-based byte column
----@return lens.GraphNode|nil
+---@return blastradius.GraphNode|nil
 function M.node_at(item, col)
   if not item or item.kind ~= "graph" then
     return nil

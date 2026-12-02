@@ -1,6 +1,6 @@
 local fixture = require("tests.nvim.fixture")
-local runner = require("lens.runner")
-local view = require("lens.ui.view")
+local runner = require("blastradius.runner")
+local view = require("blastradius.ui.view")
 
 local eq = MiniTest.expect.equality
 local api = vim.api
@@ -137,7 +137,7 @@ end
 
 T["end to end with the real binary"] = function()
   local binary = runner.find_binary(nil)
-  if not binary or binary == "lens" then
+  if not binary or binary == "blast" then
     MiniTest.skip("release binary not built")
   end
   local repo = vim.fn.tempname()

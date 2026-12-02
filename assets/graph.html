@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>lens graph</title>
+<title>blastradius graph</title>
 <style>
   :root {
     --bg: #ffffff; --panel: #f6f7f9; --text: #1d2330; --dim: #6b7385; --border: #dfe2e8;
@@ -60,7 +60,7 @@
 </head>
 <body>
 <header>
-  <h1>lens</h1><span class="range" id="range"></span>
+  <h1>blastradius</h1><span class="range" id="range"></span>
   <div class="segmented" id="view">
     <button data-view="files" class="on">Files</button><button data-view="symbols">Symbols</button>
   </div>
@@ -84,8 +84,8 @@
   integrity="sha384-IWROdLKRsN1UuJywMlWl7/blXQ8GEooN2n7dzTxfEPd7ybYIKCUJ2Ol/1Gpf3YV4"
   crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script>
-const REPORT = /*LENS_REPORT*/null;
-const FOCUS = /*LENS_FOCUS*/null;
+const REPORT = /*BLAST_REPORT*/null;
+const FOCUS = /*BLAST_FOCUS*/null;
 
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const COLORS = {

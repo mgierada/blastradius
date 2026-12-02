@@ -1,10 +1,10 @@
 ---Left panel: cluster tree plus files without symbol-level analysis.
-local builder = require("lens.render.builder")
-local hl = require("lens.highlights")
+local builder = require("blastradius.render.builder")
+local hl = require("blastradius.highlights")
 
 local M = {}
 
----@class lens.PanelState
+---@class blastradius.PanelState
 ---@field mode "overview"|"cluster"|"symbol" what the main view shows
 ---@field current integer|nil cluster shown in the main view
 ---@field expanded table<integer, boolean> clusters unfolded in the tree
@@ -22,14 +22,14 @@ local function cluster_viewed(cluster, viewed)
   return #cluster.symbols > 0
 end
 
----@param model lens.Model
----@param state lens.PanelState
+---@param model blastradius.Model
+---@param state blastradius.PanelState
 ---@param icons table<string, string>
----@return lens.Builder
+---@return blastradius.Builder
 function M.render(model, state, icons)
   local b = builder.new()
   local report = model.report
-  b:add({ { "LENS ", "LensTitle" }, { report.base.rev .. "..." .. report.head.rev, "LensTitle" } })
+  b:add({ { "BLAST RADIUS ", "BlastTitle" }, { report.base.rev .. "..." .. report.head.rev, "BlastTitle" } })
   local stats = report.stats
   b:add({
     {
@@ -39,58 +39,58 @@ function M.render(model, state, icons)
         stats.additions,
         stats.deletions
       ),
-      "LensDim",
+      "BlastDim",
     },
   })
   b:blank()
-  local overview_row = b:add({ { "◆ Overview", "LensSymbol" } }, { kind = "overview" })
+  local overview_row = b:add({ { "◆ Overview", "BlastSymbol" } }, { kind = "overview" })
   if state.mode == "overview" then
-    b:line_highlight(overview_row, "LensCurrent")
+    b:line_highlight(overview_row, "BlastCurrent")
   end
   for index, flow in ipairs(report.flows or {}) do
     b:add({
-      { ("   %d "):format(index), "LensDim" },
+      { ("   %d "):format(index), "BlastDim" },
       { vim.fn.fnamemodify(flow.title, ":h:t") .. "/" .. vim.fn.fnamemodify(flow.title, ":t") },
-      { ("  (%d)"):format(#flow.changes), "LensDim" },
+      { ("  (%d)"):format(#flow.changes), "BlastDim" },
     }, { kind = "flow", flow = index })
   end
   b:blank()
-  b:add({ { "Clusters", "LensTitle" } })
+  b:add({ { "Clusters", "BlastTitle" } })
   for _, cluster in ipairs(report.clusters) do
     M.render_cluster(b, model, cluster, state, icons)
   end
   if #report.unclustered_files > 0 then
     b:blank()
-    b:add({ { ("Not analysed (%d)"):format(#report.unclustered_files), "LensTitle" } })
+    b:add({ { ("Not analysed (%d)"):format(#report.unclustered_files), "BlastTitle" } })
     for _, path in ipairs(report.unclustered_files) do
-      b:add({ { "    " }, { path, "LensPath" } }, { kind = "file", path = path })
+      b:add({ { "    " }, { path, "BlastPath" } }, { kind = "file", path = path })
     end
   end
   return b
 end
 
----@param b lens.Builder
----@param model lens.Model
+---@param b blastradius.Builder
+---@param model blastradius.Model
 ---@param cluster table
----@param state lens.PanelState
+---@param state blastradius.PanelState
 ---@param icons table<string, string>
 function M.render_cluster(b, model, cluster, state, icons)
   local open = state.expanded[cluster.id]
   local done = cluster_viewed(cluster, state.viewed)
   local row = b:add({
     { (open and icons.expanded or icons.collapsed) .. " " },
-    { ("[%d] "):format(cluster.id + 1), "LensDim" },
-    { cluster.title, done and "LensViewed" or "LensSymbol" },
-    { done and (" " .. icons.viewed) or "", "LensAdded" },
+    { ("[%d] "):format(cluster.id + 1), "BlastDim" },
+    { cluster.title, done and "BlastViewed" or "BlastSymbol" },
+    { done and (" " .. icons.viewed) or "", "BlastAdded" },
   }, { kind = "cluster", cluster = cluster.id })
   if state.mode == "cluster" and state.current == cluster.id then
-    b:line_highlight(row, "LensCurrent")
+    b:line_highlight(row, "BlastCurrent")
   end
   if not open then
     return
   end
   if cluster.subtitle and cluster.subtitle ~= "" then
-    b:add({ { "    " .. cluster.subtitle, "LensDim" } }, { kind = "cluster", cluster = cluster.id })
+    b:add({ { "    " .. cluster.subtitle, "BlastDim" } }, { kind = "cluster", cluster = cluster.id })
   end
   for _, id in ipairs(cluster.symbols) do
     local symbol = model:symbol(id)
@@ -100,10 +100,10 @@ function M.render_cluster(b, model, cluster, state, icons)
     b:add({
       { "    " },
       { icons[symbol.change] .. " ", hl.for_change(symbol.change) },
-      { model:symbol_name(id), viewed and "LensViewed" or nil },
-      { file, "LensDim" },
-      { (symbol.broken_calls or 0) > 0 and " ✗" or "", "LensDangling" },
-      { viewed and (" " .. icons.viewed) or "", "LensAdded" },
+      { model:symbol_name(id), viewed and "BlastViewed" or nil },
+      { file, "BlastDim" },
+      { (symbol.broken_calls or 0) > 0 and " ✗" or "", "BlastDangling" },
+      { viewed and (" " .. icons.viewed) or "", "BlastAdded" },
     }, { kind = "symbol", cluster = cluster.id, symbol = id })
   end
 end

@@ -1,27 +1,27 @@
 ---Accumulates buffer lines with highlights, virtual text and per-line items, then applies them.
 ---Renderers are pure: they only produce a Builder; `apply` is the only side effect.
----@class lens.Builder
+---@class blastradius.Builder
 ---@field lines string[]
 ---@field highlights { row: integer, col: integer, end_col: integer, group: string, priority: integer|nil }[]
 ---@field line_highlights { row: integer, group: string }[]
 ---@field virtual { row: integer, chunks: string[][] }[]
 ---@field items table<integer, table> item per 1-based line number
----@field code lens.CodeBlock[] diff code, grouped into blocks that are syntax-highlighted together
+---@field code blastradius.CodeBlock[] diff code, grouped into blocks that are syntax-highlighted together
 
----@class lens.CodeLine
+---@class blastradius.CodeLine
 ---@field row integer 0-based buffer row
 ---@field kind "added"|"removed"|"context"
 ---@field text string code without the diff prefix
 
----@class lens.CodeBlock
+---@class blastradius.CodeBlock
 ---@field path string
----@field lines lens.CodeLine[]
+---@field lines blastradius.CodeLine[]
 local Builder = {}
 Builder.__index = Builder
 
 local M = {}
 
----@return lens.Builder
+---@return blastradius.Builder
 function M.new()
   return setmetatable(
     { lines = {}, highlights = {}, line_highlights = {}, virtual = {}, items = {}, code = {} },

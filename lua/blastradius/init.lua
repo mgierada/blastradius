@@ -1,13 +1,13 @@
----lens.nvim: structure-aware branch review.
-local config = require("lens.config")
-local git = require("lens.git")
-local highlights = require("lens.highlights")
-local runner = require("lens.runner")
-local view = require("lens.ui.view")
+---blastradius.nvim: structure-aware branch review.
+local config = require("blastradius.config")
+local git = require("blastradius.git")
+local highlights = require("blastradius.highlights")
+local runner = require("blastradius.runner")
+local view = require("blastradius.ui.view")
 
 local M = {}
 
----@param opts lens.Config|nil
+---@param opts blastradius.Config|nil
 function M.setup(opts)
   config.setup(opts)
   highlights.setup()
@@ -16,7 +16,7 @@ end
 ---@param message string
 ---@param level integer|nil
 local function notify(message, level)
-  vim.notify("lens: " .. message, level or vim.log.levels.INFO)
+  vim.notify("blastradius: " .. message, level or vim.log.levels.INFO)
 end
 
 ---Binaries already version-checked this session.
@@ -29,11 +29,11 @@ local function check_version(binary)
     return
   end
   checked[binary] = true
-  local install = require("lens.install")
+  local install = require("blastradius.install")
   local expected, actual = install.version(), install.binary_version(binary)
   if expected and actual ~= expected then
     notify(
-      ("binary %s reports version %s, plugin is %s; run :LensInstall"):format(binary, tostring(actual), expected),
+      ("binary %s reports version %s, plugin is %s; run :BlastInstall"):format(binary, tostring(actual), expected),
       vim.log.levels.WARN
     )
   end
@@ -46,7 +46,7 @@ end
 local function analyze(repo, range, on_report)
   local binary = runner.find_binary(config.options.cmd)
   if not binary then
-    notify("binary not found; run :LensInstall (or set `cmd`)", vim.log.levels.ERROR)
+    notify("binary not found; run :BlastInstall (or set `cmd`)", vim.log.levels.ERROR)
     return
   end
   check_version(binary)
@@ -58,7 +58,7 @@ local function analyze(repo, range, on_report)
     end
     if report.schema_version ~= runner.SCHEMA_VERSION then
       notify(
-        ("report format %s is not supported by this plugin (expects %d); run :LensInstall"):format(
+        ("report format %s is not supported by this plugin (expects %d); run :BlastInstall"):format(
           tostring(report.schema_version),
           runner.SCHEMA_VERSION
         ),

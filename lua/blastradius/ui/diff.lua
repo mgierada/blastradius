@@ -1,5 +1,5 @@
 ---Side-by-side diff of one file: Diffview when available, built-in `diffthis` otherwise.
-local files = require("lens.ui.files")
+local files = require("blastradius.ui.files")
 
 local M = {}
 
@@ -11,7 +11,7 @@ local function use_diffview(tool)
   end
   local available = vim.fn.exists(":DiffviewOpen") == 2
   if tool == "diffview" and not available then
-    vim.notify("lens: diffview.nvim not found, using built-in diff", vim.log.levels.WARN)
+    vim.notify("blastradius: diffview.nvim not found, using built-in diff", vim.log.levels.WARN)
   end
   return available
 end
@@ -53,7 +53,7 @@ function M.open(ctx, file, line, tool)
       vim.cmd("diffthis")
     end)
     local buf = vim.api.nvim_win_get_buf(win)
-    vim.keymap.set("n", "q", "<cmd>tabclose<cr>", { buffer = buf, desc = "Close lens diff" })
+    vim.keymap.set("n", "q", "<cmd>tabclose<cr>", { buffer = buf, desc = "Close blastradius diff" })
   end
   if vim.api.nvim_buf_is_valid(placeholder) then
     vim.api.nvim_buf_delete(placeholder, { force = true })

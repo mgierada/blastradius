@@ -6,8 +6,8 @@ use crate::model::Report;
 
 /// Page template shared with the nvim plugin, which fills it the same way.
 pub const GRAPH_TEMPLATE: &str = include_str!("../assets/graph.html");
-const REPORT_PLACEHOLDER: &str = "/*LENS_REPORT*/null";
-const FOCUS_PLACEHOLDER: &str = "/*LENS_FOCUS*/null";
+const REPORT_PLACEHOLDER: &str = "/*BLAST_REPORT*/null";
+const FOCUS_PLACEHOLDER: &str = "/*BLAST_FOCUS*/null";
 
 /// Render the graph page with the report embedded, optionally focused on one cluster.
 pub fn render_graph(report: &Report, focus: Option<usize>) -> Result<String> {

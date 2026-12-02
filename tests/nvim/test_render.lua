@@ -1,10 +1,10 @@
 local fixture = require("tests.nvim.fixture")
-local config = require("lens.config")
-local info = require("lens.render.info")
-local model_mod = require("lens.model")
-local panel = require("lens.render.panel")
-local runner = require("lens.runner")
-local stack = require("lens.render.stack")
+local config = require("blastradius.config")
+local info = require("blastradius.render.info")
+local model_mod = require("blastradius.model")
+local panel = require("blastradius.render.panel")
+local runner = require("blastradius.runner")
+local stack = require("blastradius.render.stack")
 
 local eq = MiniTest.expect.equality
 local T = MiniTest.new_set()
@@ -15,7 +15,7 @@ local function model()
   return model_mod.new(fixture())
 end
 
----@param built lens.Builder
+---@param built blastradius.Builder
 ---@param needle string
 ---@return integer|nil 1-based line containing needle
 local function find(built, needle)
@@ -86,7 +86,7 @@ T["stack"]["shows symbols in review order with relations and hunks"] = function(
   for _, hl in ipairs(built.line_highlights) do
     groups[hl.group] = (groups[hl.group] or 0) + 1
   end
-  eq(groups, { LensAdd = 4, LensDelete = 2 })
+  eq(groups, { BlastAdd = 4, BlastDelete = 2 })
 end
 
 T["stack"]["expanded symbols show the full head body with removals interleaved"] = function()
@@ -127,8 +127,8 @@ end
 T["runner"] = MiniTest.new_set()
 
 T["runner"]["builds the CLI command"] = function()
-  local cmd = runner.command("lens", "main..x", "/repo", { "--no-blame" })
-  eq(cmd, { "lens", "analyze", "main..x", "--repo", "/repo", "--format", "json", "--no-blame" })
+  local cmd = runner.command("blast", "main..x", "/repo", { "--no-blame" })
+  eq(cmd, { "blast", "analyze", "main..x", "--repo", "/repo", "--format", "json", "--no-blame" })
 end
 
 T["runner"]["decodes JSON null as nil"] = function()
@@ -142,7 +142,7 @@ end
 T["syntax"] = MiniTest.new_set()
 
 local function snippet_builder(lines)
-  local builder = require("lens.render.builder")
+  local builder = require("blastradius.render.builder")
   local prefix = { added = "+", removed = "-", context = " " }
   local b = builder.new()
   b:begin_code("example.lua")
@@ -164,7 +164,7 @@ local function groups_at(b, row, col)
 end
 
 T["syntax"]["highlights old and new sides past the diff prefix"] = function()
-  local syntax = require("lens.render.syntax")
+  local syntax = require("blastradius.render.syntax")
   local b = snippet_builder({
     { "removed", "local a = 1" },
     { "added", "local b = 'x'" },
@@ -179,7 +179,7 @@ T["syntax"]["highlights old and new sides past the diff prefix"] = function()
 end
 
 T["syntax"]["skips files without a parser"] = function()
-  local syntax = require("lens.render.syntax")
+  local syntax = require("blastradius.render.syntax")
   eq(syntax.lang_for("notes.unknownext"), nil)
 end
 
@@ -201,19 +201,19 @@ end
 T["graph"] = MiniTest.new_set()
 
 T["graph"]["embeds raw report JSON and focus into the template"] = function()
-  local graph = require("lens.graph")
+  local graph = require("blastradius.graph")
   local html = graph.page('{"clusters":[],"note":"</script>"}', 2)
   eq(html:find("const REPORT = {\"clusters\":[]", 1, true) ~= nil, true)
   eq(html:find("const FOCUS = 2;", 1, true) ~= nil, true)
   eq(html:find("\\u003c/script>", 1, true) ~= nil, true)
-  eq(html:find("/*LENS_REPORT*/", 1, true), nil)
+  eq(html:find("/*BLAST_REPORT*/", 1, true), nil)
 end
 
 
 T["overview"] = MiniTest.new_set()
 
 T["overview"]["renders attention, interface, flows, side changes and tests"] = function()
-  local overview = require("lens.render.overview")
+  local overview = require("blastradius.render.overview")
   local built, flow_lines = overview.render(model())
   eq(find(built, "━━ NEEDS ATTENTION") ~= nil, true)
   local finding = find(built, "✗ tests/test_http.py:2")
@@ -231,7 +231,7 @@ end
 
 
 T["graph"]["draws boxes, arrows and clickable spans"] = function()
-  local graph = require("lens.render.graph")
+  local graph = require("blastradius.render.graph")
   local nodes = {
     { id = "a", label = "run", status = "unchanged", path = "cli.py", line = 4 },
     { id = "b", label = "fetch", status = "modified", symbol = 0 },
@@ -251,7 +251,7 @@ T["graph"]["draws boxes, arrows and clickable spans"] = function()
 end
 
 T["graph"]["flow graph shares repeated callees and links mentioned configs"] = function()
-  local graph_data = require("lens.render.graph_data")
+  local graph_data = require("blastradius.render.graph_data")
   local m = model()
   local nodes, edges = graph_data.flow(m, m.report.flows[1])
   eq(vim.tbl_map(function(n) return n.label end, nodes), { "CLI run", "Client.load", "fetch", "lonely" })
@@ -262,7 +262,7 @@ T["graph"]["flow graph shares repeated callees and links mentioned configs"] = f
 end
 
 T["graph"]["survives cycles"] = function()
-  local graph = require("lens.render.graph")
+  local graph = require("blastradius.render.graph")
   local nodes = { { id = "a", label = "a" }, { id = "b", label = "b" } }
   local built = graph.render("cycle", nodes, { { from = "a", to = "b", kind = "call" }, { from = "b", to = "a", kind = "call" } })
   eq(table.concat(built.lines, "\n"):find("▲", 1, true) ~= nil, true)
@@ -272,7 +272,7 @@ end
 T["help"] = MiniTest.new_set()
 
 T["help"]["lists configured keys, skips disabled ones and shows the legend"] = function()
-  local help = require("lens.render.help")
+  local help = require("blastradius.render.help")
   local keys = vim.deepcopy(config.defaults.keymaps)
   keys.ascii_graph = "<leader>g"
   keys.refresh = ""

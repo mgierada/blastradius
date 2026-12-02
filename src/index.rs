@@ -1,4 +1,4 @@
-//! Whole-repository fact index with a per-blob SQLite cache in `.git/lens/index.db`.
+//! Whole-repository fact index with a per-blob SQLite cache in `.git/blastradius/index.db`.
 //!
 //! Facts are keyed by (blob SHA, language, extractor version), so unchanged files are parsed once
 //! and shared between revisions and runs.
@@ -193,7 +193,7 @@ fn extract(lang: &dyn Language, source: &[u8]) -> Facts {
 }
 
 fn open_cache(common_dir: &Path) -> Result<Connection> {
-    let dir = common_dir.join("lens");
+    let dir = common_dir.join("blastradius");
     std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
     let conn = Connection::open(dir.join("index.db")).context("opening index cache")?;
     conn.execute_batch(

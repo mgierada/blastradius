@@ -1,4 +1,4 @@
-//! lens: structure-aware branch comparison for code review.
+//! blastradius: structure-aware branch comparison for code review.
 //!
 //! Groups a diff into logical changes by linking changed symbols through references, and
 //! reports unchanged code impacted by each change.

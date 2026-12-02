@@ -3,11 +3,11 @@
 use std::path::Path;
 use std::process::Command;
 
-use globset::GlobSet;
-use review_lens::analysis::{AnalyzeOptions, analyze};
-use review_lens::model::{
+use blastradius::analysis::{AnalyzeOptions, analyze};
+use blastradius::model::{
     CallCheck, Change, ChangeNature, ChangedSymbol, Cluster, EdgeKind, Report,
 };
+use globset::GlobSet;
 use tempfile::TempDir;
 
 fn git(dir: &Path, args: &[&str]) {
@@ -246,7 +246,7 @@ fn hub_symbols_do_not_merge_clusters() {
 fn cached_run_matches_cold_run() {
     let repo = fixture();
     let cold = analyze(repo.path(), &options(true)).unwrap();
-    assert!(repo.path().join(".git/lens/index.db").exists());
+    assert!(repo.path().join(".git/blastradius/index.db").exists());
     let warm = analyze(repo.path(), &options(true)).unwrap();
     let json = |r: &Report| serde_json::to_string(r).unwrap();
     assert_eq!(json(&cold), json(&warm));
@@ -542,12 +542,12 @@ fn graph_page_embeds_the_report_safely() {
     );
     commit(root, "Tricky string");
     let report = analyze(root, &options(false)).unwrap();
-    let page = review_lens::html::render_graph(&report, Some(1)).unwrap();
+    let page = blastradius::html::render_graph(&report, Some(1)).unwrap();
     assert!(page.contains("const FOCUS = 1;"));
-    assert!(!page.contains("/*LENS_REPORT*/"));
+    assert!(!page.contains("/*BLAST_REPORT*/"));
     assert_eq!(
         page.matches("</script>").count(),
-        review_lens::html::GRAPH_TEMPLATE
+        blastradius::html::GRAPH_TEMPLATE
             .matches("</script>")
             .count()
     );
