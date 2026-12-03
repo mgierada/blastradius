@@ -1,9 +1,43 @@
+<div align="center">
+
 # blastradius
 
-Structure-aware branch comparison for code review.
+## 💥 Structure-aware branch comparison for code review 🔍
 
-`blastradius` compares two branches and explains the change the way a reviewer reads it, instead of as a
-flat list of files:
+</div>
+
+<div align="center">
+
+![Rust](https://img.shields.io/badge/Made%20with%20Rust-orange.svg?style=for-the-badge&logo=rust&logoColor=white)
+![Lua](https://img.shields.io/badge/Neovim%20plugin%20in%20Lua-blueviolet.svg?style=for-the-badge&logo=lua&logoColor=white)
+
+</div>
+
+<div align="center">
+
+![License](https://img.shields.io/badge/License-MIT-brightgreen?style=flat-square)
+[![crates.io](https://img.shields.io/crates/v/blastradius?style=flat-square)](https://crates.io/crates/blastradius)
+![Neovim](https://img.shields.io/badge/Neovim-0.10+-green.svg?style=flat-square&logo=Neovim&logoColor=white)
+![Platforms](https://img.shields.io/badge/macOS%20%7C%20Linux-arm64%20%7C%20x86__64-informational?style=flat-square)
+[![CI](https://github.com/mgierada/blastradius/actions/workflows/ci.yml/badge.svg)](https://github.com/mgierada/blastradius/actions/workflows/ci.yml)
+
+</div>
+
+<img alt="blastradius in Neovim: the overview of a branch with findings, interface changes and flows" src="assets/screenshots/nvim-overview.png">
+
+## Overview
+
+`blastradius` compares two branches and explains the change the way a reviewer reads it, instead
+of as a flat list of files: what is broken, what users of the code will notice, and how entry
+points reach the changed code. It ships as a CLI (`blast`), a Neovim plugin and an interactive
+graph page.
+
+Currently supported language: **Python**. The analysis core is language-agnostic; see
+[Adding a language](#-adding-a-language).
+
+## ✨ Features
+
+The overview is split into sections, most important first:
 
 1. **Needs attention** – concrete problems: calls that no longer match a changed signature, names
    this branch removes or renames that are still imported or used, added `TODO`/debugger lines.
@@ -21,30 +55,70 @@ Every changed definition also gets a summary (signature, calls added/removed, ra
 its unchanged referrers (impact) and the commits behind it. Clusters (groups of connected
 changes) remain available as a secondary view.
 
-Currently supported language: **Python**. The analysis core is language-agnostic; see
-[Adding a language](#adding-a-language).
+**Drill into a definition** – `<CR>` on a finding or flow node shows its summary, relations, call
+checks and every hunk touching it:
 
-## Install
+<img alt="Symbol view: summary, relations and hunks of a modified function" src="assets/screenshots/nvim-symbol.png">
 
-Supported platforms: macOS and Linux (glibc 2.35+, e.g. Ubuntu 22.04+, Debian 12+), arm64 and
-x86_64. Requires `git` on `PATH`.
+**See the flow as a graph** – `G` draws the flow under the cursor right in the editor:
 
-**CLI**, from crates.io (needs a Rust toolchain):
+<img alt="ASCII graph of a flow from a CLI command down to the changed functions" src="assets/screenshots/nvim-ascii-graph.png">
+
+**Explore it in the browser** – `--format html` (or `gG` in Neovim) opens an interactive graph of
+all clusters:
+
+<img alt="Interactive graph page with files of a cluster and their links" src="assets/screenshots/graph-view.png">
+
+## ⚡️ Requirements
+
+- macOS or Linux, arm64 or x86_64. Prebuilt Linux binaries need glibc 2.35+ (e.g. Ubuntu 22.04+,
+  Debian 12+); elsewhere build from source.
+- `git` on `PATH`.
+- Neovim 0.10+ for the plugin. No plugin dependencies;
+  [diffview.nvim](https://github.com/sindrets/diffview.nvim) is used for side-by-side diffs when
+  installed.
+
+## 💻 Installation
+
+### CLI
+
+From crates.io (needs a Rust toolchain):
 
 ```sh
 cargo install blastradius
 ```
 
-or download a prebuilt binary (`blastradius-vX.Y.Z-<target>.tar.gz`, with a `.sha256` checksum) from
-[GitHub Releases](https://github.com/mgierada/blastradius/releases).
-
-**From source:**
+or download a prebuilt binary (`blastradius-vX.Y.Z-<target>.tar.gz`, with a `.sha256` checksum)
+from [GitHub Releases](https://github.com/mgierada/blastradius/releases), or build from source:
 
 ```sh
 cargo build --release   # binary: target/release/blast
 ```
 
-## Usage
+### Neovim plugin
+
+With [lazy.nvim](https://github.com/folke/lazy.nvim):
+
+```lua
+{
+  "mgierada/blastradius",
+  build = function() require("blastradius.install").run() end,
+  cmd = { "Blast", "BlastRefresh", "BlastClose", "BlastInstall" },
+  opts = {},
+}
+```
+
+The build step downloads the release binary matching the plugin's version for your platform
+(macOS / Linux, arm64 / x86_64), verifies its SHA-256 checksum and puts it in the plugin's `bin/`.
+Without a matching release (e.g. tracking a commit between releases), or when the download fails,
+it builds from source with `cargo` instead. Run `:BlastInstall` to repeat this at any time, and
+`:checkhealth blastradius` to check the setup.
+
+The plugin uses, in order: `opts.cmd`, the newest of the plugin's `bin/blast` and
+`target/release/blast`, then `blast` on `PATH`. It warns when the binary's version differs from the
+plugin's, and refuses reports in a format it does not understand.
+
+## 🚀 CLI usage
 
 `blast` analyses the repository given by `--repo` (default: the **current directory**). Either run
 it from inside the repository you want to review, or point at it explicitly:
@@ -58,6 +132,7 @@ blast analyze main..my-feature
 blast analyze main..my-feature --repo ~/code/my-service
 ```
 
+> [!TIP]
 > If you see `unknown revision '<branch>'`, the branch does not exist in the repository `blast` is
 > looking at. Check `--repo`, and for branches that only exist on a remote use `origin/<branch>`
 > (or `git fetch` first).
@@ -86,36 +161,39 @@ blast analyze main..feature --format json --pretty
 blast analyze main..feature --format html > graph.html   # interactive graph, open in a browser
 ```
 
-Example text output (abridged):
+Example text output (abridged; the branch from the screenshots):
 
 ```
-━━ NEEDS ATTENTION ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ✗ tests/test_logo_identification.py:24  imports `load_gallery`, which this branch removes (renamed to `load_gallery_from_npy_file`?)
- ✗ tests/test_logo_identification.py:181  `test_identify_brands` calls `identify_brands(…)`: unexpected keyword argument 'config'
- ⚑ predictions_analysis/logo_identification.py:123  # TODO: Do I need the gallery_searcher here as a param?
+━━ NEEDS ATTENTION ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ✗ tests/test_orders.py:1  imports `load_orders`, which this branch removes
+ ✗ tests/test_orders.py:5  `test_checkout` calls `checkout(…)`: missing required argument 'coupons'
+ ⚑ shop/coupons.py:11  # TODO: load coupons from the database
 
-━━ INTERFACE CHANGES ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- CLI   + ingest  <audit_dir> --min-side-px --exclude-suspects
- CLI   ~ run-predictions-highfive-urls  +--use-db
- ENV   + EMBEDDINGS_DB_URL  default "postgresql://embeddings:embeddings@localhost:5433/embeddings"
- MAKE  + db-up  start the local embedding gallery database and wait until it accepts connections
- INFRA + docker-compose.embeddings.yaml  image pgvector/pgvector:0.8.7-pg19-trixie
- DEPS  + psycopg  ==3.3.9 (group embeddings)
- API   - load_gallery
+━━ INTERFACE CHANGES ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ CLI   + coupons
+ CLI   ~ buy  +--coupon ---discount
+ ENV   + MAX_DISCOUNT  default 50.0
+ MAKE  + coupons
+ API   ~ checkout  +code: str | None · +coupons: list[Coupon] · -percent: float
+ API   ~ total  +coupon: Coupon | None · -percent: float
+ API   - load_orders
 
-━━ FLOWS (◦ = unchanged code shown as context) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- 2 highfive_models/predictions_analysis/main.py  (21 changes)
-   [mod] CLI run-predictions-highfive-urls  main.py:113  {+use_db: UseDbOption = False}
-     [mod] run_prediction_analysis  analysis.py:71  {docs only}
-       [mod] _identify_brands  rfdetr_predict_and_plot.py:202  {names only}
-         [mod] identify_brands  logo_identification.py:110  {+identification_config · +gallery_searcher · -config}
-           [new] open_gallery_searcher  logo_identification.py:144
-             [new] load_gallery_from_npy_file  logo_identification.py:199
-             [new] open_pg_gallery  pg_gallery.py:110
-   also reached from: CLI logo-audit (highfive_models/data_processing/fiftyone/main.py)
+━━ FLOWS (◦ = unchanged code shown as context) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-━━ SIDE CHANGES (not on any flow) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- uv.lock
+ 1 shop/cli.py  (8 changes)
+   [mod] CLI buy  cli.py:11  {+coupon: str | None = None · -discount: float = 0.0}
+     [mod] checkout  orders.py:10  {+code: str | None · +coupons: list[Coupon] · -percent: float}
+       [new] find_coupon  coupons.py:10
+       [mod] total  pricing.py:13  {+coupon: Coupon | None · -percent: float}
+         ⚙ mentions config.yaml
+         [mod] Settings  settings.py:4  {formatting only}
+   [new] CLI coupons  cli.py:16
+
+━━ CONFIGS (changed config files and the code reading them) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+ ⚙ config.yaml  1 changed keys
+   ← [mod] total  pricing.py:13  max_discount  ⇐ CLI buy
+   ← [mod] Settings  settings.py:4  max_discount  ⇐ CLI buy
 ```
 
 `[new]`/`[mod]`/`[moved]` mark changed definitions, `◦` unchanged code connecting them, `↑ above`
@@ -128,7 +206,7 @@ code names. With `--clusters`, symbol markers are `+` added, `-` deleted, `~` mo
 | Option | Default | Description |
 |---|---|---|
 | `--repo PATH` | `.` | Repository to analyse. |
-| `--format text\|json` | `text` | Output format. |
+| `--format text\|json\|html` | `text` | Output format. |
 | `--pretty` | off | Pretty-print JSON. |
 | `-U, --context N` | `3` | Context lines per hunk. |
 | `--hub-threshold N` | `30` | Symbols with more distinct referrers than this are "hubs": their edges are reported but do not merge clusters (stops e.g. a logger from gluing everything together). |
@@ -140,31 +218,7 @@ code names. With `--clusters`, symbol markers are `+` added, `-` deleted, `~` mo
 | `--no-diff` | off | With `--clusters`: omit hunk contents. |
 | `--clusters` | off | Text output: also list clusters with their diffs. |
 
-## Neovim plugin
-
-Requires Neovim 0.10+ on macOS or Linux. No plugin dependencies; [diffview.nvim](https://github.com/sindrets/diffview.nvim)
-is used for side-by-side diffs when installed.
-
-### Install (lazy.nvim)
-
-```lua
-{
-  "mgierada/blastradius",
-  build = function() require("blastradius.install").run() end,
-  cmd = { "Blast", "BlastRefresh", "BlastClose", "BlastInstall" },
-  opts = {},
-}
-```
-
-The build step downloads the release binary matching the plugin's version for your platform
-(macOS / Linux, arm64 / x86_64), verifies its SHA-256 checksum and puts it in the plugin's `bin/`.
-Without a matching release (e.g. tracking a commit between releases), or when the download fails,
-it builds from source with `cargo` instead. Run `:BlastInstall` to repeat this at any time, and
-`:checkhealth blastradius` to check the setup.
-
-The plugin uses, in order: `opts.cmd`, the newest of the plugin's `bin/blast` and
-`target/release/blast`, then `blast` on `PATH`. It warns when the binary's version differs from the
-plugin's, and refuses reports in a format it does not understand.
+## 🔌 Neovim plugin
 
 ### Commands
 
@@ -177,32 +231,23 @@ plugin's, and refuses reports in a format it does not understand.
 
 ### Layout
 
-```
-┌ panel ───────────────────┬ main ──────────────────────────────────────────────┐
-│ ◆ Overview               │ ━━ NEEDS ATTENTION                                 │
-│    1 embeddings/main.py  │  ✗ tests/test_x.py:24  imports `load_gallery` …    │
-│    2 predictions…/main.py│ ━━ INTERFACE CHANGES                               │
-│                          │  CLI   ~ run-predictions  +--use-db                │
-│ Clusters                 │ ━━ FLOWS                                           │
-│ ▸ [1] feat: move …       │  [mod] CLI run-predictions  main.py:113            │
-│ ▸ [2] tests/config/ …    │    [mod] identify_brands  {+identification_config} │
-│                          ├ info ──────────────────────────────────────────────┤
-│                          │ identify_brands  function modified …               │
-└──────────────────────────┴────────────────────────────────────────────────────┘
-```
+The review tab has three windows (see the screenshot at the top):
 
-- **panel** – the overview and its flows, then clusters (groups of connected changes) as a
+- **panel** (left) – the overview and its flows, then clusters (groups of connected changes) as a
   secondary view.
-- **main** – the overview by default. `<CR>` on a finding, interface change or flow node opens
-  that definition: its summary, relations and every hunk touching it. `<BS>` returns to the
+- **main** (right) – the overview by default. `<CR>` on a finding, interface change or flow node
+  opens that definition: its summary, relations and every hunk touching it. `<BS>` returns to the
   overview. Opening a cluster from the panel shows all its hunks grouped by symbol.
-- **info** – details of the definition under the cursor: relations, unchanged referrers with call
-  checks (jump with `<CR>`), commits.
+- **info** (bottom) – details of the definition under the cursor: relations, unchanged referrers
+  with call checks (jump with `<CR>`), commits.
 
 Files open at the reviewed head revision: the real file when that revision is checked out (so LSP
 works), otherwise a read-only `blast://<sha>/<path>` buffer.
 
-### Keys (all blastradius windows)
+### Keys
+
+All blastradius windows share these keys. `?` shows them, with the workflow and legend, in a
+floating window.
 
 | Key | Action |
 |---|---|
@@ -224,7 +269,7 @@ works), otherwise a read-only `blast://<sha>/<path>` buffer.
 | `?` | Help: workflow, all key bindings (as configured) and legend in a floating window |
 | `q` | Close |
 
-### Configuration
+### ⚙️ Configuration
 
 Defaults (see `lua/blastradius/config.lua`):
 
@@ -246,10 +291,10 @@ require("blastradius").setup({
 })
 ```
 
-Highlight groups (`BlastAdd`, `BlastDelete`, `BlastHunkHeader`, `BlastSymbol`, `BlastImpact`, …) link
-to standard groups and can be overridden; see `lua/blastradius/highlights.lua`.
+Highlight groups (`BlastAdd`, `BlastDelete`, `BlastHunkHeader`, `BlastSymbol`, `BlastImpact`, …)
+link to standard groups and can be overridden; see `lua/blastradius/highlights.lua`.
 
-## Graph view
+## 🕸️ Graph view
 
 `--format html` (or `gG` in Neovim) produces a self-contained page with an interactive graph
 (cytoscape.js, loaded from cdnjs with Subresource Integrity, so the first view needs network).
@@ -263,7 +308,10 @@ to standard groups and can be overridden; see `lua/blastradius/highlights.lua`.
   unchanged referrers with call checks, commits. The cluster list on the left zooms to a cluster.
 - Toggles for tests, mentions and shared tokens; search highlights matching nodes.
 
-## How it works
+## 🧠 How it works
+
+<details>
+<summary>The analysis pipeline, step by step</summary>
 
 1. **Index** – every supported file at the head revision is parsed with tree-sitter (in
    parallel). Files are read directly from git objects; the working tree is never touched.
@@ -316,17 +364,21 @@ to standard groups and can be overridden; see `lua/blastradius/highlights.lua`.
     Manifests and infrastructure files (pyproject, compose) are interface changes instead.
 14. **Why** – commits in the range, per file and per hunk (blame on added lines).
 
+</details>
+
 ### Cache
 
-Parsed facts are cached per blob in `.git/blastradius/index.db` (inside the repository's git dir, so
-it's never committed and disappears with the repo). Unchanged files are parsed once and reused
+Parsed facts are cached per blob in `.git/blastradius/index.db` (inside the repository's git dir,
+so it's never committed and disappears with the repo). Unchanged files are parsed once and reused
 across branches and runs; the first run on a large repo is the slow one. Delete the file to reset
 the cache. The cache currently never shrinks.
 
-## JSON schema
+## 📄 JSON schema
 
-Top-level fields (see `src/model.rs`, `schema_version` = 1). Cross references are indices into
-the top-level arrays.
+<details>
+<summary>Top-level fields of <code>--format json</code></summary>
+
+See `src/model.rs`, `schema_version` = 1. Cross references are indices into the top-level arrays.
 
 | Field | Content |
 |---|---|
@@ -345,7 +397,9 @@ the top-level arrays.
 | `side_changes` | Symbol ids of changes on no flow (tests excluded). |
 | `unclustered_files` | Changed files not represented by any change node (rare: e.g. a file whose only change cannot be attributed). Unsupported files appear as `file`-kind symbols. |
 
-## Limitations
+</details>
+
+## ⚠️ Limitations
 
 - Python only for now.
 - Resolution is static and heuristic: no type inference, `self.x` does not follow inheritance,
@@ -354,7 +408,7 @@ the top-level arrays.
 - On very large ranges (dozens of commits) one dominant cluster can still form around a large
   connected refactor; tests attach to it rather than merging clusters.
 
-## Adding a language
+## 🧩 Adding a language
 
 Implement the `Language` trait (`src/lang/mod.rs`) and register it in `Registry::new`:
 
@@ -366,21 +420,7 @@ Implement the `Language` trait (`src/lang/mod.rs`) and register it in `Registry:
 
 Bump `version()` whenever extraction output changes so cached facts are invalidated.
 
-## Releasing
-
-One version covers the crate, the binaries and the plugin (`version` in `Cargo.toml`).
-
-1. Bump `version` in `Cargo.toml` (and `Cargo.lock` via `cargo build`), commit.
-2. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
-
-`.github/workflows/release.yml` then checks the tag matches `Cargo.toml`, builds
-`aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu` and
-`aarch64-unknown-linux-gnu` (on Ubuntu 22.04 runners, so glibc 2.35+), publishes a GitHub Release with the tarballs,
-`.sha256` files and `checksums.txt`, and runs `cargo publish` (needs the `CARGO_REGISTRY_TOKEN`
-repository secret). `.github/workflows/ci.yml` runs formatting, clippy, the Rust tests and the
-Neovim plugin tests on every push to `main` and every pull request.
-
-## Development
+## 🧪 Development
 
 ```sh
 make test        # Rust + Lua (Lua tests need mini.nvim, see Makefile)
@@ -390,6 +430,34 @@ cargo clippy --all-targets
 
 End-to-end tests (`tests/analyze.rs`) build throwaway git repositories and run the full analysis.
 
-## License
+### CI
+
+`.github/workflows/ci.yml` runs formatting, clippy, the Rust tests (Ubuntu, macOS) and the
+Neovim plugin tests on every push to `main` and every pull request.
+
+### Releasing
+
+One version covers the crate, the binaries and the plugin (`version` in `Cargo.toml`).
+
+1. Bump `version` in `Cargo.toml` (and `Cargo.lock` via `cargo build`), commit.
+2. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
+
+`.github/workflows/release.yml` then checks the tag matches `Cargo.toml`, builds
+`aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu` and
+`aarch64-unknown-linux-gnu` (on Ubuntu 22.04 runners, so glibc 2.35+), publishes a GitHub Release
+with the tarballs, `.sha256` files and `checksums.txt`, and runs `cargo publish` (needs the
+`CARGO_REGISTRY_TOKEN` repository secret).
+
+## 📜 License
 
 MIT, see [LICENSE](LICENSE).
+
+## Star History
+
+<a href="https://star-history.com/#mgierada/blastradius&Timeline">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=mgierada/blastradius&type=Timeline&theme=dark" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=mgierada/blastradius&type=Timeline" />
+   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=mgierada/blastradius&type=Timeline" />
+ </picture>
+</a>
