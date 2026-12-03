@@ -430,24 +430,6 @@ cargo clippy --all-targets
 
 End-to-end tests (`tests/analyze.rs`) build throwaway git repositories and run the full analysis.
 
-### CI
-
-`.github/workflows/ci.yml` runs formatting, clippy, the Rust tests (Ubuntu, macOS) and the
-Neovim plugin tests on every push to `main` and every pull request.
-
-### Releasing
-
-One version covers the crate, the binaries and the plugin (`version` in `Cargo.toml`).
-
-1. Bump `version` in `Cargo.toml` (and `Cargo.lock` via `cargo build`), commit.
-2. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
-
-`.github/workflows/release.yml` then checks the tag matches `Cargo.toml`, builds
-`aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu` and
-`aarch64-unknown-linux-gnu` (on Ubuntu 22.04 runners, so glibc 2.35+), publishes a GitHub Release
-with the tarballs, `.sha256` files and `checksums.txt`, and runs `cargo publish` (needs the
-`CARGO_REGISTRY_TOKEN` repository secret).
-
 ## 📜 License
 
 MIT, see [LICENSE](LICENSE).
