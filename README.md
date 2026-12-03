@@ -26,7 +26,8 @@ Currently supported language: **Python**. The analysis core is language-agnostic
 
 ## Install
 
-Supported platforms: macOS and Linux, arm64 and x86_64. Requires `git` on `PATH`.
+Supported platforms: macOS and Linux (glibc 2.35+, e.g. Ubuntu 22.04+, Debian 12+), arm64 and
+x86_64. Requires `git` on `PATH`.
 
 **CLI**, from crates.io (needs a Rust toolchain):
 
@@ -373,8 +374,8 @@ One version covers the crate, the binaries and the plugin (`version` in `Cargo.t
 2. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
 
 `.github/workflows/release.yml` then checks the tag matches `Cargo.toml`, builds
-`aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-musl` and
-`aarch64-unknown-linux-musl` (statically linked), publishes a GitHub Release with the tarballs,
+`aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu` and
+`aarch64-unknown-linux-gnu` (on Ubuntu 22.04 runners, so glibc 2.35+), publishes a GitHub Release with the tarballs,
 `.sha256` files and `checksums.txt`, and runs `cargo publish` (needs the `CARGO_REGISTRY_TOKEN`
 repository secret). `.github/workflows/ci.yml` runs formatting, clippy, the Rust tests and the
 Neovim plugin tests on every push to `main` and every pull request.

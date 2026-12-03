@@ -9,9 +9,9 @@ local M = {}
 M.TARGETS = {
   Darwin = { arm64 = "aarch64-apple-darwin", x86_64 = "x86_64-apple-darwin" },
   Linux = {
-    aarch64 = "aarch64-unknown-linux-musl",
-    arm64 = "aarch64-unknown-linux-musl",
-    x86_64 = "x86_64-unknown-linux-musl",
+    aarch64 = "aarch64-unknown-linux-gnu",
+    arm64 = "aarch64-unknown-linux-gnu",
+    x86_64 = "x86_64-unknown-linux-gnu",
   },
 }
 

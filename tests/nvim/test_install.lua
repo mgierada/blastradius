@@ -10,8 +10,8 @@ end
 
 T["maps platforms to release targets"] = function()
   eq(install.TARGETS.Darwin.arm64, "aarch64-apple-darwin")
-  eq(install.TARGETS.Linux.x86_64, "x86_64-unknown-linux-musl")
-  eq(install.TARGETS.Linux.aarch64, "aarch64-unknown-linux-musl")
+  eq(install.TARGETS.Linux.x86_64, "x86_64-unknown-linux-gnu")
+  eq(install.TARGETS.Linux.aarch64, "aarch64-unknown-linux-gnu")
   local target = install.target()
   eq(target ~= nil, true)
 end

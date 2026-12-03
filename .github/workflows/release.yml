@@ -1,5 +1,6 @@
 # Release on a version tag (vX.Y.Z matching Cargo.toml):
-#   1. build the `blast` binary for macOS and Linux (arm64, x86_64; Linux statically linked),
+#   1. build the `blast` binary for macOS and Linux (arm64, x86_64; Linux against glibc 2.35,
+#      i.e. built on Ubuntu 22.04 runners),
 #   2. publish a GitHub Release with tarballs and SHA-256 checksums (the Neovim plugin downloads
 #      these, see lua/blastradius/install.lua),
 #   3. publish the crate to crates.io (needs the CARGO_REGISTRY_TOKEN secret).
@@ -46,11 +47,12 @@ jobs:
           - target: x86_64-apple-darwin
             runner: macos-14
             native: false
-          - target: x86_64-unknown-linux-musl
-            runner: ubuntu-24.04
+          # Built on 22.04 on purpose: the binary needs glibc >= the build host's.
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-22.04
             native: true
-          - target: aarch64-unknown-linux-musl
-            runner: ubuntu-24.04-arm
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-22.04-arm
             native: true
     runs-on: ${{ matrix.runner }}
     env:
@@ -61,16 +63,8 @@ jobs:
       - name: Install Rust
         run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }} && rustup default stable
 
-      - name: Install musl tools
-        if: contains(matrix.target, 'linux-musl')
-        run: sudo apt-get update && sudo apt-get install -y musl-tools
-
       - name: Build
         run: cargo build --release --locked --target ${{ matrix.target }}
-        env:
-          # Bundled SQLite and tree-sitter grammars are C: compile them against musl too.
-          CC_x86_64_unknown_linux_musl: musl-gcc
-          CC_aarch64_unknown_linux_musl: musl-gcc
 
       - name: Smoke test
         if: matrix.native
