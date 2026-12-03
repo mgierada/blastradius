@@ -42,10 +42,10 @@ jobs:
       matrix:
         include:
           - target: aarch64-apple-darwin
-            runner: macos-14
+            runner: macos-26
             native: true
           - target: x86_64-apple-darwin
-            runner: macos-14
+            runner: macos-26
             native: false
           # Built on 22.04 on purpose: the binary needs glibc >= the build host's.
           - target: x86_64-unknown-linux-gnu
